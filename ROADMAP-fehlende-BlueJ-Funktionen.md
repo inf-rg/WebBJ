@@ -199,9 +199,21 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 2. ~~Der Umbau **1**~~ und ~~**4**~~ (erledigt), jetzt **2** (Rest: Zurücksetzen).
 3. **3 Debugger** (größter didaktischer Gewinn).
 4. ~~**5 und 6**~~ und ~~Stufe D (20 bis 24)~~ (erledigt).
-5. **7 JUnit**, danach nach Bedarf der Rest (~~12~~, ~~13~~, ~~14~~ erledigt).
+5. **7 JUnit**, danach nach Bedarf der Rest (~~12~~, ~~13~~, ~~14~~ und Stufe F erledigt).
 
 ## Erledigt
+
+Pull Request zu Stufe F (28.11.2026):
+
+- **Punkt 29:** **Bedienmodus** – Einstellung „Bedienung: Automatisch / Maus und Tastatur / Touch (Tablet)“, Erkennung über `(pointer: coarse)`, `(hover: none)` und `maxTouchPoints` (ohne User-Agent), Attribut `data-bedienung` am Wurzelelement, Schnellumschalter ✋/🖱 in der Kopfzeile, URL-Parameter `?bedienung=touch|maus`, einmaliger Hinweis bei Fingertipps im Maus-Modus und umgekehrt. Neue Datei `touch.js`.
+- **Punkt 30:** **Tippflächen und Layout** – 44-px-Ziele für Knöpfe, Menüeinträge, Objekte und Fensterknöpfe; Hover nur bei `@media (hover: hover)`; Editor im Hochformat als Vollbild mit „← Diagramm“, im Querformat nebeneinander; `touch-action: manipulation` auf Bedienflächen, Pinch-Zoom der Seite bleibt erlaubt. Schwebende Fenster werden in den sichtbaren Bereich zurückgeholt.
+- **Punkt 31:** **Diagramm mit dem Finger** – Ziehschwelle 10 px, langes Tippen (0,5 s) als Rechtsklick auf Klassen, Paketen, Notizen, freier Fläche und Objekten (Inspektor), eigene Doppeltipp-Erkennung, „✎ Bearbeiten“ als erster Menüeintrag, Menüs als Auswahlblatt unten, Wischen und Zwei-Finger-Zoom im Diagramm, wischbare Objektleiste, Knopf „+ Paket“ in der Diagramm-Werkzeugleiste (neben „+ Neue Klasse“ in der Kopfzeile).
+- **Punkt 32:** **Editor mit Bildschirmtastatur** – Sonderzeichen-Leiste über der Tastatur (Klammern, Operatoren, Einrücken/Ausrücken, Cursor, Rückgängig/Wiederholen, Kommentieren), Höhe über `visualViewport`, typografische Anführungszeichen, Gedankenstrich und Auslassungspunkte werden zurückverwandelt (nicht in Kommentaren), mit Hinweis in der Fehlermeldung; größere Schrift im Touch-Modus. Tasten der Hardwaretastatur wie bisher.
+- **Punkt 33:** **Direkteingabe, Terminal, Grafik, Dialoge** – Eingabezeilen über der Tastatur, Terminal im Touch-Modus angedockt, eigene große Dialoge für `JOptionPane` (Meldung, Eingabe, Bestätigung) und `InputDialog`/`MessageDialog` statt `window.prompt`/`confirm`, Steuerkreuz ✥ (Pfeile, Leertaste, Enter, mit Wiederholung beim Halten) und Tastatur-Knopf ⌨ im Grafikfenster.
+- **Punkt 34:** **Speichern auf Schul-iPads** – `navigator.storage.persist()` beim Start, Hinweis auf die Safari-Löschung, Erinnerung „Projekt als ZIP sichern“ nach 20 Minuten Arbeit, „Projekt ▾ → Teilen …“ über `navigator.share` mit der ZIP-Datei.
+- **Punkt 35:** **Web-App** – `manifest.webmanifest`, App-Symbole in `icons/`, Service Worker `sw.js` (läuft offline, holt Updates im Hintergrund), Anleitung für Web-Clips per MDM (Jamf School, Relution, Mosyle) im README.
+- **Punkt 36:** Automatischer Test `tests/ipad.js` mit dem Playwright-Profil „iPad“ (23 Prüfungen: Modus, Tippen, langes Tippen, Ziehen, Doppeltipp, Auswahlblatt, Sonderzeichen-Leiste, Anführungszeichen, Dialoge, Steuerkreuz, Manifest, Service Worker) und Checkliste für echte Geräte im README.
+- **Noch offen:** 30.4 Split View/Slide Over und 32.5, 33.6, 34.3, 36.1 nur auf echten Geräten prüfbar (Checkliste im README); 30.6 verschiebbare Trennlinie (optional); 34.5 QR-Code zum Projekt-Link (wartet auf Punkt 25).
 
 Pull Request zu Stufe B (28.11.2026):
 

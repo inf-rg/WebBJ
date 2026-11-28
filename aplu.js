@@ -116,6 +116,29 @@ R.Runtime.extensions.push(function (rt) {
     rt.throwJava('InputMismatchException', 'Kein Wahrheitswert eingegeben');
   }
 
+  // Eingabedialog im normalen Lauf: eigene (asynchrone) Dialoge der Werkbank statt window.prompt,
+  // im verschachtelten Lauf wie bisher synchron
+  const ASK = {
+    int: [(s) => { s = s.trim(); return /^[+-]?\d+$/.test(s) && Math.abs(+s) <= 2147483647 ? +s : undefined; }, 'Bitte eine ganze Zahl eingeben.', 'Keine ganze Zahl eingegeben', askInt],
+    double: [(s) => { s = s.trim().replace(',', '.'); return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s) ? D(parseFloat(s)) : undefined; }, 'Bitte eine Zahl eingeben (z. B. 3.5).', 'Keine Zahl eingegeben', askDouble],
+    bool: [(s) => { s = s.trim().toLowerCase(); return ['true', 'ja', 'j', 'yes', 'y'].includes(s) ? true : ['false', 'nein', 'n', 'no'].includes(s) ? false : undefined; }, 'Bitte true oder false eingeben.', 'Kein Wahrheitswert eingegeben', askBool],
+    str: [(s) => s, '', '', ask],
+  };
+  async function askAsync(kind, p, title) {
+    const [parse, again, fail] = ASK[kind]; let msg = p;
+    for (let i = 0; i < 6; i++) {
+      const r = await gfx().inputAsync(msg, title);
+      if (r === null || r === undefined) rt.rtError('Eingabe abgebrochen');
+      const v = parse(String(r)); if (v !== undefined) return v;
+      msg = `${again}\n${p}`;
+    }
+    rt.throwJava('InputMismatchException', fail);
+  }
+  function askLater(kind, p, title, wrap = (x) => x) {
+    const sync = () => wrap(ASK[kind][3](p, title));
+    return new R.Suspend(() => rt.whenGfxIdle().then(() => gfx().inputAsync ? askAsync(kind, p, title).then(wrap) : sync()), sync);
+  }
+
   // ------------------------------------------------------------ Projektdateien (Bilder, Klänge)
   const asset = (name) => (rt.io.assets ? rt.io.assets(name) : null);
   function needAsset(name, kind, line) {
@@ -588,19 +611,19 @@ R.Runtime.extensions.push(function (rt) {
   def('InputDialog', { pkg: 'ch.aplu.util',
     ctor(rt, a) { const o = new JObject(rt.cls('InputDialog')); o.native = a.length >= 2 ? { title: str(a[0]), prompt: str(a[1]) } : { title: 'Eingabe', prompt: a.length ? str(a[0]) : 'Wert eingeben:' }; return o; },
     methods: {
-      readInt(rt, o, a) { const d = dlg(o); return rt.afterGfx(() => askInt(a.length ? str(a[0]) : d.prompt, d.title)); },
-      readDouble(rt, o, a) { const d = dlg(o); return rt.afterGfx(() => askDouble(a.length ? str(a[0]) : d.prompt, d.title)); },
-      readLong(rt, o, a) { const d = dlg(o); return rt.afterGfx(() => BigInt(askInt(a.length ? str(a[0]) : d.prompt, d.title))); },
-      readString(rt, o, a) { const d = dlg(o); return rt.afterGfx(() => ask(a.length ? str(a[0]) : d.prompt, d.title)); },
-      readBoolean(rt, o, a) { const d = dlg(o); return rt.afterGfx(() => askBool(a.length ? str(a[0]) : d.prompt, d.title)); },
-      readChar(rt, o, a) { const d = dlg(o); return rt.afterGfx(() => { const s = ask(a.length ? str(a[0]) : d.prompt, d.title); return new JChar(s.length ? s.charCodeAt(0) : 32); }); },
+      readInt(rt, o, a) { const d = dlg(o); return askLater('int', a.length ? str(a[0]) : d.prompt, d.title); },
+      readDouble(rt, o, a) { const d = dlg(o); return askLater('double', a.length ? str(a[0]) : d.prompt, d.title); },
+      readLong(rt, o, a) { const d = dlg(o); return askLater('int', a.length ? str(a[0]) : d.prompt, d.title, (v) => BigInt(v)); },
+      readString(rt, o, a) { const d = dlg(o); return askLater('str', a.length ? str(a[0]) : d.prompt, d.title); },
+      readBoolean(rt, o, a) { const d = dlg(o); return askLater('bool', a.length ? str(a[0]) : d.prompt, d.title); },
+      readChar(rt, o, a) { const d = dlg(o); return askLater('str', a.length ? str(a[0]) : d.prompt, d.title, (s) => new JChar(s.length ? s.charCodeAt(0) : 32)); },
       isCancelled() { return false; }, dispose() { },
     },
     retTypes: { readInt: INT, readDouble: DOUBLE, readLong: T('long'), readString: STRING, readBoolean: BOOL, readChar: T('char'), isCancelled: BOOL },
-    statics: { readInt(rt, a) { return rt.afterGfx(() => askInt(a.length ? str(a[a.length - 1]) : 'Ganze Zahl eingeben:', 'Eingabe')); }, readDouble(rt, a) { return rt.afterGfx(() => askDouble(a.length ? str(a[a.length - 1]) : 'Zahl eingeben:', 'Eingabe')); }, readString(rt, a) { return rt.afterGfx(() => ask(a.length ? str(a[a.length - 1]) : 'Text eingeben:', 'Eingabe')); } },
+    statics: { readInt(rt, a) { return askLater('int', a.length ? str(a[a.length - 1]) : 'Ganze Zahl eingeben:', 'Eingabe'); }, readDouble(rt, a) { return askLater('double', a.length ? str(a[a.length - 1]) : 'Zahl eingeben:', 'Eingabe'); }, readString(rt, a) { return askLater('str', a.length ? str(a[a.length - 1]) : 'Text eingeben:', 'Eingabe'); } },
     staticRet: { readInt: INT, readDouble: DOUBLE, readString: STRING },
   });
-  const showMsg = (title, text) => rt.afterGfx(() => { gfx().message(text, title); });
+  const showMsg = (title, text) => { const sync = () => { gfx().message(text, title); }; return new R.Suspend(() => rt.whenGfxIdle().then(() => gfx().messageAsync ? gfx().messageAsync(text, title).then(() => undefined) : sync()), sync); };
   def('MessageDialog', { pkg: 'ch.aplu.util',
     ctor(rt, a) { const o = new JObject(rt.cls('MessageDialog')); const s = a.filter(v => typeof v === 'string'); o.native = s.length >= 2 ? { title: s[0], text: s[1] } : { title: 'Meldung', text: s.length ? s[0] : (a.length ? str(a[a.length - 1]) : '') }; return o; },
     methods: { show(rt, o) { return showMsg(o.native.title, o.native.text); }, setText(rt, o, a) { o.native.text = str(a[0]); }, setTitle(rt, o, a) { o.native.title = str(a[0]); }, close() { }, dispose() { }, showModal(rt, o) { return showMsg(o.native.title, o.native.text); } },

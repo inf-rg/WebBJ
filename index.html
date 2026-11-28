@@ -51,19 +51,19 @@ button { cursor: pointer; }
 .brand .proj { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 6px 12px; display: inline-flex; align-items: center; gap: 6px; line-height: 1.2; }
-.btn:hover { border-color: var(--accent); }
+@media (hover: hover) { .btn:hover { border-color: var(--accent); } }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 500; }
-.btn.primary:hover { filter: brightness(1.08); }
+@media (hover: hover) { .btn.primary:hover { filter: brightness(1.08); } }
 .btn.small { padding: 3px 8px; font-size: 12.5px; }
 .btn.ghost { background: transparent; border-color: transparent; }
-.btn.ghost:hover { border-color: var(--line); }
+@media (hover: hover) { .btn.ghost:hover { border-color: var(--line); } }
 .runbar { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .runbar[hidden] { display: none; }
 .runbar .stripes { width: 46px; height: 12px; border-radius: 3px; border: 1px solid var(--err); background: repeating-linear-gradient(-45deg, var(--err) 0 5px, transparent 5px 10px); background-size: 14.14px 14.14px; animation: runstripes .6s linear infinite; }
 @keyframes runstripes { to { background-position: 14.14px 0; } }
 @media (prefers-reduced-motion: reduce) { .runbar .stripes { animation: none; } }
 .btn.stop { color: var(--err); border-color: var(--err); font-weight: 500; }
-.btn.stop:hover { background: var(--err-soft); }
+@media (hover: hover) { .btn.stop:hover { background: var(--err-soft); } }
 .btn .kbd { font-family: var(--mono); font-size: 11px; opacity: .7; }
 
 /* Arbeitsbereich */
@@ -118,7 +118,7 @@ textarea.notetext.mono { font-family: var(--mono); font-size: 13px; min-height: 
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
 .pkgbar { position: sticky; top: 0; left: 0; z-index: 3; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 6px 10px; background: color-mix(in srgb, var(--panel) 92%, transparent); border-bottom: 1px solid var(--line); font-size: 13px; }
 .pkgbar .crumb { border: 0; background: none; color: var(--obj); font: inherit; font-family: var(--mono); padding: 2px 4px; border-radius: 4px; cursor: pointer; }
-.pkgbar .crumb:hover { background: var(--line); }
+@media (hover: hover) { .pkgbar .crumb:hover { background: var(--line); } }
 .pkgbar .crumb.cur { color: var(--ink); font-weight: 600; cursor: default; background: none; }
 .pkgbar .sep { color: var(--muted); }
 .pbox { position: absolute; width: 156px; cursor: grab; user-select: none; touch-action: none; }
@@ -224,7 +224,7 @@ textarea.notetext.mono { font-family: var(--mono); font-size: 13px; min-height: 
 .obj { border: 1.5px solid var(--obj-edge); background: var(--obj); color: var(--obj-ink); border-radius: 22px; padding: 8px 16px; min-width: 110px; text-align: center; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 1px; line-height: 1.25; }
 .obj b { font-family: var(--mono); font-weight: 600; }
 .obj span { font-family: var(--mono); font-size: 12px; opacity: .85; }
-.obj:hover { transform: translateY(-1px); }
+@media (hover: hover) { .obj:hover { transform: translateY(-1px); } }
 .bench-empty { color: var(--muted); font-size: 13px; max-width: 46ch; }
 .tabs { display: flex; gap: 2px; margin-right: auto; }
 .tab { border: 0; background: transparent; padding: 3px 10px; border-radius: 5px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
@@ -303,7 +303,7 @@ table.insp tr.from td { color: var(--muted); font-family: var(--ui); font-size: 
 .sw-win[hidden] { display: none; }
 .sw-panel { min-width: 0; min-height: 0; }
 .sw-btn { font: inherit; color: #1d1d1d; padding: 4px 12px; min-height: 26px; border: 1px solid #8e8f8f; border-radius: 4px; background: linear-gradient(#ffffff, #dcdcdc); cursor: pointer; white-space: nowrap; }
-.sw-btn:hover:not(:disabled) { background: linear-gradient(#ffffff, #e9eef5); border-color: #6382be; }
+@media (hover: hover) { .sw-btn:hover:not(:disabled) { background: linear-gradient(#ffffff, #e9eef5); border-color: #6382be; } }
 .sw-btn:active:not(:disabled) { background: linear-gradient(#d4d8de, #eef0f2); }
 .sw-btn:focus-visible, .sw-tf:focus, .sw-ta:focus { outline: 2px solid #7aa7e9; outline-offset: 0; }
 .sw-btn:disabled { color: #9a9a9a; cursor: default; }
@@ -371,7 +371,63 @@ textarea.export { width: 100%; min-height: 280px; font-family: var(--mono); font
   .brand .proj { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .obj:hover { transform: none; } }
+
+/* ---------- Bedienung per Finger (data-bedienung="touch" am Wurzelelement, Stufe F) ---------- */
+.ed-back, .ed-keys, .gfx-touch { display: none; }
+button, .btn, .obj, .menu button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.btn, .tab, .cbox, .pbox, .obj, .gfx-head, .seg button { -webkit-user-select: none; user-select: none; }
+.cbox, .pbox, .obj, .dnote, .readme { -webkit-touch-callout: none; }
+@media (max-width: 860px) { .ed-back { display: inline-flex; } #edClose { display: none; } }
+:root[data-bedienung="touch"] .btn, :root[data-bedienung="touch"] .tab, :root[data-bedienung="touch"] .seg button { min-height: 44px; min-width: 44px; justify-content: center; }
+:root[data-bedienung="touch"] .btn.small { min-height: 40px; padding-inline: 10px; font-size: 13.5px; }
+:root[data-bedienung="touch"] .diag-tools .btn.small { min-height: 40px; min-width: 40px; }
+:root[data-bedienung="touch"] .obj { min-height: 52px; }
+:root[data-bedienung="touch"] .gfx-btn { width: 44px; height: 40px; font-size: 17px; }
+:root[data-bedienung="touch"] .gfx-touch { display: inline-block; }
+:root[data-bedienung="touch"] .term-win { resize: none; }
+:root[data-bedienung="touch"] .btn .kbd { display: none; }
+:root[data-bedienung="touch"] .ed-head { flex-wrap: wrap; row-gap: 6px; }
+:root[data-bedienung="touch"] .ed-head .btn { white-space: nowrap; }
+:root[data-bedienung="touch"] .diag-tools { flex-wrap: wrap; row-gap: 0; }
+:root[data-bedienung="touch"] .pkgbar:not([hidden]) ~ .diag-tools .dt-group { margin-top: 44px; }
+:root[data-bedienung="touch"] .bench { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; align-items: flex-start; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
+:root[data-bedienung="touch"] .bench .obj { flex: none; scroll-snap-align: start; }
+:root[data-bedienung="touch"] .diagram { touch-action: pan-x pan-y; }
+:root[data-bedienung="touch"] .cmpl-list li { padding: 9px 8px; font-size: 14px; }
+:root[data-bedienung="touch"] .cmpl-list { max-height: 260px; }
+:root[data-bedienung="touch"] #app { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100%); }
+@media (max-width: 860px) { :root[data-bedienung="touch"] #app { position: static; height: auto; } }
+/* Menüs als Auswahlblatt am unteren Rand */
+:root[data-bedienung="touch"] .menu { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; max-width: none; min-width: 0; max-height: 62vh; border-radius: 14px 14px 0 0; padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 0 0 100vmax rgba(15, 22, 19, .35), 0 -8px 30px -10px rgba(0,0,0,.4); }
+:root[data-bedienung="touch"] .menu button { min-height: 46px; font-size: 15px; padding: 10px 14px; white-space: normal; }
+:root[data-bedienung="touch"] .menu button.plain { font-size: 16px; }
+:root[data-bedienung="touch"] .menu .mh { padding: 10px 14px 4px; }
+@media (min-width: 700px) { :root[data-bedienung="touch"] .menu { left: 50% !important; right: auto; width: min(560px, 100vw); transform: translateX(-50%); } }
+/* Symbolleiste über der Bildschirmtastatur */
+:root[data-bedienung="touch"] .ed-keys:not(:empty) { display: flex; gap: 4px; padding: 5px 6px calc(5px + env(safe-area-inset-bottom, 0px)); overflow-x: auto; background: var(--panel-2); border-top: 1px solid var(--line); scrollbar-width: none; flex: none; }
+.ed-keys button { flex: none; min-width: 40px; height: 40px; padding: 0 8px; border: 1px solid var(--line); background: var(--card); border-radius: 6px; font-family: var(--mono); font-size: 17px; line-height: 1; touch-action: manipulation; }
+.ed-keys button.act { font-family: var(--ui); font-size: 14px; color: var(--accent); }
+.ed-keys .gap { flex: none; width: 6px; }
+:root[data-bedienung="touch"] .gutter div { padding-block: 0; }
+/* Steuerkreuz und Tastatur im Grafikfenster */
+.gfx-pad { position: absolute; right: 8px; bottom: 8px; display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px) auto; gap: 6px; z-index: 3; }
+.gfx-pad button { border: 1px solid rgba(0,0,0,.25); background: rgba(255,255,255,.82); color: #1d2823; border-radius: 10px; font-size: 22px; touch-action: none; -webkit-user-select: none; user-select: none; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+.gfx-pad button:active, .gfx-pad button.on { background: #d5e6e1; }
+.gfx-pad .up { grid-column: 2; grid-row: 1; } .gfx-pad .left { grid-column: 1; grid-row: 2; } .gfx-pad .down { grid-column: 2; grid-row: 2; } .gfx-pad .right { grid-column: 3; grid-row: 2; }
+.gfx-pad .space { grid-column: 1 / 3; grid-row: 3; font-size: 14px; height: 44px; } .gfx-pad .enter { grid-column: 3; grid-row: 3; font-size: 16px; height: 44px; }
+.gfx-stage { position: relative; }
+.gfx-kbd { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
+.toast .tact { margin-left: 10px; border: 0; border-radius: 5px; padding: 3px 9px; background: color-mix(in srgb, currentColor 18%, transparent); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.toast.sticky { pointer-events: auto; }
 </style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#2c5b55">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Werkbank">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>body{margin:0} img{max-width:100%}</style>
 </head>
 <body>
@@ -388,6 +444,7 @@ textarea.export { width: 100%; min-height: 280px; font-family: var(--mono); font
       <button class="btn" id="btnNewClass" type="button">+ Neue Klasse</button>
       <button class="btn primary" id="btnCompile" type="button">Übersetzen</button>
       <button class="btn" id="btnProject" type="button" aria-haspopup="menu">Projekt ▾</button>
+      <button class="btn ghost" id="btnMode" type="button" aria-label="Bedienung umschalten" title="Bedienung: Maus/Touch umschalten"></button>
       <button class="btn ghost" id="btnSettings" type="button" aria-label="Einstellungen" title="Einstellungen">⚙</button>
       <button class="btn ghost" id="btnHelp" type="button" aria-label="Hilfe">?</button>
     </div>
@@ -400,6 +457,7 @@ textarea.export { width: 100%; min-height: 280px; font-family: var(--mono); font
         <div class="dt-group">
           <button class="btn small" id="dtInherit" type="button" aria-pressed="false" title="Vererbungspfeil ziehen: von der Unterklasse zur Oberklasse (setzt extends/implements)"><svg width="18" height="12" aria-hidden="true"><line x1="1" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.4"/><path d="M10,1.5 L17,6 L10,10.5 z" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>Erbt von</button>
           <button class="btn small" id="dtNote" type="button" title="Notiz ins Diagramm einfügen">+ Notiz</button>
+          <button class="btn small" id="dtPkg" type="button" title="Neues Paket anlegen">+ Paket</button>
           <button class="btn small" id="dtUses" type="button" aria-pressed="true" title="„Benutzt“-Pfeile ein- oder ausblenden">Benutzt-Pfeile</button>
         </div>
         <div class="dt-group">
@@ -438,7 +496,8 @@ textarea.export { width: 100%; min-height: 280px; font-family: var(--mono); font
         </div>
         <button class="btn small" id="edMenu" type="button" aria-haspopup="menu">Bearbeiten ▾</button>
         <button class="btn small primary" id="edCompile" type="button">Übersetzen <span class="kbd">Strg+S</span></button>
-        <button class="btn small ghost" id="edClose" type="button" aria-label="Editor schließen">✕</button>
+        <button class="btn small ghost" id="edClose" type="button" aria-label="Editor schließen" title="Editor schließen">✕</button>
+        <button class="btn small ed-back" id="edBack" type="button">← Diagramm</button>
       </div>
       <div class="ed-find" id="edFind" hidden>
         <div class="row">
@@ -469,6 +528,7 @@ textarea.export { width: 100%; min-height: 280px; font-family: var(--mono); font
         <article class="doc-body" id="docBody" tabindex="0" aria-label="Dokumentation der Klasse"></article>
       </div>
       <div class="ed-status" id="edStatus" role="status"></div>
+      <div class="ed-keys" id="edKeys" role="toolbar" aria-label="Sonderzeichen und Bearbeiten"></div>
     </section>
   </main>
 
@@ -518,6 +578,7 @@ textarea.export { width: 100%; min-height: 280px; font-family: var(--mono); font
 <script src="doctools.js"></script>
 <script src="completion.js"></script>
 <script src="diagtools.js"></script>
+<script src="touch.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

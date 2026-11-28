@@ -28,7 +28,7 @@ function create(hooks) {
     const w = { id, kind: o.kind, w: o.w, h: o.h, bg: o.bg || 'white', turtles: new Map(), closed: false };
     const el = document.createElement('section'); el.className = 'gfx-win'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', o.title); el.tabIndex = -1;
     el.style.setProperty('--gw', o.w + 'px');
-    el.innerHTML = `<header class="gfx-head"><span class="gfx-title"></span><button type="button" class="gfx-btn gfx-fast" title="Animation überspringen" aria-label="Animation überspringen">⏩</button><button type="button" class="gfx-btn gfx-close" title="Fenster schließen" aria-label="Fenster schließen">✕</button></header>
+    el.innerHTML = `<header class="gfx-head"><span class="gfx-title"></span><button type="button" class="gfx-btn gfx-touch gfx-padbtn" title="Steuerkreuz (Pfeiltasten, Leertaste)" aria-label="Steuerkreuz ein- oder ausblenden" aria-pressed="false">✥</button><button type="button" class="gfx-btn gfx-touch gfx-kbdbtn" title="Bildschirmtastatur" aria-label="Bildschirmtastatur öffnen">⌨</button><button type="button" class="gfx-btn gfx-fast" title="Animation überspringen" aria-label="Animation überspringen">⏩</button><button type="button" class="gfx-btn gfx-close" title="Fenster schließen" aria-label="Fenster schließen">✕</button></header>
       <div class="gfx-stage" style="aspect-ratio:${o.w}/${o.h}"><canvas class="gfx-base"></canvas><canvas class="gfx-top"></canvas></div><div class="gfx-status" hidden></div>`;
     w.el = el; w.titleEl = el.querySelector('.gfx-title'); w.titleEl.textContent = o.title;
     w.statusEl = el.querySelector('.gfx-status');
@@ -85,6 +85,7 @@ function create(hooks) {
     stage.addEventListener('pointerleave', (ev) => send({ type: 'exit', ...pos(ev), button: 0, clicks: 0, ...mods(ev) }));
     stage.addEventListener('contextmenu', (ev) => ev.preventDefault());
     const key = (type) => (ev) => {
+      if (ev.key === 'Unidentified' || ev.isComposing || ev.keyCode === 229) return;   // Bildschirmtastatur: kommt über das input-Ereignis
       if (ev.target.closest && ev.target.closest('button')) { if (ev.key === 'Enter' || ev.key === ' ') return; }
       if (ev.ctrlKey && /^[a-z]$/i.test(ev.key) && type === 'keydown' && 'cvxsaz'.includes(ev.key.toLowerCase())) return; // Kopieren usw. nicht abfangen
       const code = JAVA_KEY[ev.keyCode] !== undefined ? JAVA_KEY[ev.keyCode] : ev.keyCode;
@@ -98,6 +99,39 @@ function create(hooks) {
     };
     el.addEventListener('keydown', key('keydown'));
     el.addEventListener('keyup', key('keyup'));
+    // Touch: Steuerkreuz (Pfeiltasten, Leertaste, Enter) und Bildschirmtastatur für getKey()/kbhit()
+    const none = { shift: false, ctrl: false, alt: false, meta: false };
+    const press = (code, ch) => { send({ type: 'keydown', code, ch, repeat: false, ...none }); if (ch !== 65535) send({ type: 'typed', code: 0, ch, ...none }); };
+    const release = (code, ch) => send({ type: 'keyup', code, ch, repeat: false, ...none });
+    let pad = null;
+    const padBtn = el.querySelector('.gfx-padbtn');
+    padBtn.addEventListener('click', () => {
+      if (pad) { pad.remove(); pad = null; padBtn.setAttribute('aria-pressed', 'false'); return; }
+      pad = document.createElement('div'); pad.className = 'gfx-pad';
+      const keys = [['up', '▲', 38, 65535, 'Pfeil hoch'], ['left', '◀', 37, 65535, 'Pfeil links'], ['down', '▼', 40, 65535, 'Pfeil runter'], ['right', '▶', 39, 65535, 'Pfeil rechts'], ['space', 'Leertaste', 32, 32, 'Leertaste'], ['enter', '↵', 10, 10, 'Enter']];
+      for (const [cls, label, code, ch, name] of keys) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label; b.setAttribute('aria-label', name);
+        let rep = 0, held = false;
+        const up = () => { if (!held) return; held = false; clearInterval(rep); clearTimeout(rep); b.classList.remove('on'); release(code, ch); };
+        b.addEventListener('pointerdown', (ev) => {
+          ev.preventDefault(); ev.stopPropagation(); try { b.setPointerCapture(ev.pointerId); } catch (e) { }
+          held = true; b.classList.add('on'); press(code, ch);
+          // gedrückt halten wiederholt die Taste (wie bei einer echten Tastatur)
+          rep = setTimeout(() => { rep = setInterval(() => { if (held) send({ type: 'keydown', code, ch, repeat: true, ...none }); }, 90); }, 380);
+        });
+        b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+        pad.appendChild(b);
+      }
+      stage.appendChild(pad); padBtn.setAttribute('aria-pressed', 'true');
+    });
+    const kbd = document.createElement('input'); kbd.className = 'gfx-kbd'; kbd.setAttribute('aria-label', 'Tastatureingabe für das Programm');
+    kbd.autocapitalize = 'off'; kbd.autocomplete = 'off'; kbd.spellcheck = false; kbd.setAttribute('autocorrect', 'off'); kbd.setAttribute('enterkeyhint', 'send');
+    stage.appendChild(kbd);
+    kbd.addEventListener('input', () => {
+      for (const c of kbd.value) { const up = c.toUpperCase(); const code = /^[A-Z0-9 ]$/.test(up) ? up.charCodeAt(0) : 0; press(code, c.charCodeAt(0)); release(code, c.charCodeAt(0)); }
+      kbd.value = '';
+    });
+    el.querySelector('.gfx-kbdbtn').addEventListener('click', () => { try { kbd.focus({ preventScroll: true }); } catch (e) { } });
   }
   function listen(id, fn) { const w = wins.get(id); if (w) w.listener = fn; }
   // Nach „Beenden“: Fenster bleiben sichtbar, melden aber keine Ereignisse mehr
@@ -713,7 +747,13 @@ function create(hooks) {
     try { global.alert(text); } catch (e) { }
     if (Date.now() - t0 < 40 && hooks.note) hooks.note(`[${title || 'Meldung'}] ${text}\n`);
   }
+  // Eigene Dialoge der Oberfläche (asynchron, groß, auch auf dem iPad und in Vorschauen ohne window.prompt)
+  const dlg = hooks.dialog || null;
+  const inputAsync = dlg ? (promptText, title) => { hooks.beforeDialog && hooks.beforeDialog(); finish(); return dlg({ kind: 'input', text: promptText, title }).then((r) => { if (r !== null && r !== undefined && hooks.echo && (title === 'Console' || title === 'Scanner')) hooks.echo(r + '\n'); return r; }); } : null;
+  const messageAsync = dlg ? (text, title) => { hooks.beforeDialog && hooks.beforeDialog(); finish(); return dlg({ kind: 'message', text, title }); } : null;
+  const confirmAsync = dlg ? (text, title, opt) => { hooks.beforeDialog && hooks.beforeDialog(); finish(); return dlg({ kind: 'confirm', text, title, opt }); } : null;
   return {
+    inputAsync, messageAsync, confirmAsync,
     newWindow, op, input, message, confirm: confirmBox, swingWindow, swing, textWidth, closeAll, finish, cancel, busy, whenIdle,
     listen, detach, image, soundPlaying, whenSoundEnds, stopSounds,
     skipping: () => fast, resetFast: () => { fast = false; },

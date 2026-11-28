@@ -20,6 +20,8 @@ Eine Lernumgebung für Java, die komplett im Browser läuft. Keine Installation,
 - **Bilder und Klänge**: Dateien kommen über „Projekt ▾ → Bilder und Klänge …“ ins Projekt, werden mitgespeichert und im ZIP exportiert/importiert. `GPanel.image(…)`, `new Turtle("hase.gif")` (Sprite), `drawImage`, `drawBkImage`; Töne mit `Turtle.sound(…)`, `beep()` und `SoundPlayer.playSine(…)`, Klangdateien mit `new SoundPlayer("ton.wav")`.
 - **Fenster mit Swing**: `import javax.swing.*;` mit `JFrame` (auch als Oberklasse), `JPanel`, `JButton`, `JToggleButton`, `JLabel` (auch mit `ImageIcon`), `JTextField`, `JPasswordField`, `JTextArea`, `JScrollPane`, `JCheckBox`, `JRadioButton` mit `ButtonGroup`, `JComboBox`, `JList` mit `DefaultListModel`, `JSlider`, `JProgressBar`, Menüs (`JMenuBar`, `JMenu`, `JMenuItem`, `JCheckBoxMenuItem`, Separatoren, Tastenkürzel-Anzeige), `JOptionPane`, `javax.swing.Timer`. Layouts: `FlowLayout`, `BorderLayout`, `GridLayout` und `setLayout(null)` mit `setBounds`. **Eigenes Zeichnen** mit `paintComponent(Graphics g)` und `repaint()`: `Graphics`/`Graphics2D` (Linien, Rechtecke, Ovale, Bögen, Polygone, Text, Bilder, `BasicStroke`, `translate`/`rotate`/`scale`, `FontMetrics`). Listener: `ActionListener`, `MouseListener`, `MouseMotionListener`, `KeyListener`, `ItemListener`, `ChangeListener`, `ListSelectionListener`, `WindowListener`/`WindowAdapter` (als Klasse, anonyme Klasse oder Lambda). Beispielprojekt „Fenster mit Swing“ (Rechner, Malprogramm, Zähler).
 - **Eingabedialoge**: `InputDialog` und `MessageDialog` aus `ch.aplu.util` erscheinen als Dialog.
+- **iPad und Tablet (Touch-Bedienung)**: Die Werkbank erkennt Fingerbedienung über die Geräte-Fähigkeiten (nicht über den Gerätenamen) und schaltet in den Touch-Modus; umschaltbar mit ✋/🖱 in der Kopfzeile, unter ⚙ „Bedienung“ oder per Link `index.html?bedienung=touch` bzw. `?bedienung=maus`. Im Touch-Modus: Tippflächen ab 44 px, Menüs als Auswahlblatt am unteren Rand, langes Tippen statt Rechtsklick (Klassen, Pakete, freie Diagrammfläche, Objekte → Inspektor), Doppeltipp öffnet den Editor, Zwei-Finger-Zoom im Diagramm, waagerecht wischbare Objektleiste. Der Editor hat größere Schrift, eine Sonderzeichen-Leiste über der Bildschirmtastatur (`{ } ( ) [ ] ; = " < > + - * / ! & | .`, Einrücken, Cursor, Rückgängig, Kommentieren) und verwandelt die „intelligente Interpunktion“ von iPadOS („ “ ‚ ‘ — …) zurück. Eingabezeilen bleiben über der Tastatur sichtbar; `JOptionPane` und `InputDialog` nutzen eigene große Dialoge statt `window.prompt`. Im Grafikfenster gibt es ein Steuerkreuz (✥) für Pfeiltasten, Leertaste und Enter sowie einen Tastatur-Knopf (⌨). Projekte lassen sich über „Projekt ▾ → Teilen …“ als ZIP verschicken (AirDrop, Teams, Moodle, IServ), die Werkbank erinnert ans Sichern und bittet den Browser um dauerhaften Speicher.
+- **Als Web-App**: Mit Manifest, App-Symbol und Service Worker lässt sich die Werkbank über „Teilen → Zum Home-Bildschirm“ als Vollbild-App anlegen und läuft danach auch offline.
 - **Projekte speichern**: Alle Projekte werden automatisch im Browser gespeichert und lassen sich unter „Projekt ▾ → Meine Projekte“ öffnen, kopieren oder löschen.
 - **ZIP-Export und -Import**: „Als ZIP herunterladen“ erzeugt einen Projektordner mit den `.java`-Dateien und einer `package.bluej` (Klassenpositionen), der sich auch in BlueJ öffnen lässt. Beim Import werden ZIP-Dateien und einzelne `.java`-Dateien angenommen, auch echte BlueJ-Projektordner; die Positionen aus `package.bluej` werden übernommen.
 
@@ -40,6 +42,32 @@ Klassen, Vererbung, abstrakte Klassen, Interfaces, `enum`, Arrays, Strings, `Arr
 - Online: https://carstenreinhardt.github.io/WebBlueJ/, oder
 - lokal: `index.html` im Browser öffnen.
 
+## Auf Schul-iPads verteilen (MDM)
+
+Die Werkbank kann als **Web-Clip** an alle Schüler-iPads verteilt werden. Dann liegt sie als App-Symbol auf dem Home-Bildschirm, startet ohne Safari-Leisten, und ihr Speicher fällt nicht unter die 7-Tage-Löschung von Safari.
+
+- **URL:** die Adresse der Werkbank mit `index.html?quelle=app`, z. B. `https://…github.io/…/index.html?quelle=app` (mit `&bedienung=touch`, falls der Touch-Modus fest sein soll).
+- **Symbol:** `icons/apple-touch-icon.png` (180 × 180 px) bzw. `icons/icon-512.png`.
+- **Einstellungen:** „Vollbild“ bzw. „Als Vollbild-App öffnen“ einschalten, „Entfernbar“ nach Wunsch.
+- **Jamf School:** Profile → Neues Profil → iOS → Web-Clips → URL, Name „Java-Werkbank“, Symbol hochladen, „Vollbild“ an; Profil der Schülergruppe zuweisen.
+- **Relution:** Richtlinien → iOS-Richtlinie → Konfiguration hinzufügen → Web-Clip → URL, Bezeichnung, Symbol, „Vollbild“ an; Richtlinie den Schüler-Geräten zuweisen.
+- **Mosyle:** Management → Web Clips → Neues Profil → URL, Label, Symbol, „Full Screen“ an; Geräte oder Klassen auswählen.
+
+Tipp für Lehrkräfte: Die „Intelligente Interpunktion“ (typografische Anführungszeichen) fängt die Werkbank ab. Wer sie ganz abschalten will: Einstellungen → Allgemein → Tastatur → „Intelligente Interpunktion“ aus (bei manchen MDM-Lösungen auch als Einschränkung verteilbar).
+
+### Checkliste für echte Geräte
+
+Der automatische Test `tests/ipad.js` emuliert ein iPad in Chromium. Auf echten Geräten sollte zusätzlich einmal geprüft werden:
+
+- [ ] iPad hoch und quer, Split View und Slide Over (schmale Fenster)
+- [ ] mit und ohne Tastaturhülle (Befehlstaste wie Strg, Tab bleibt im Editor, Pfeiltasten im Grafikfenster)
+- [ ] Apple Pencil: Tippen, Ziehen, Zeichnen im Grafikfenster
+- [ ] Editor: Lupe, Cursor ziehen und Auswahlgriffe über der farbigen Hervorhebung; Sonderzeichen-Leiste bleibt über der Tastatur
+- [ ] Anführungszeichen-Umwandlung mit der deutschen iPad-Tastatur
+- [ ] ZIP-Export, -Import und „Teilen“ mit der Dateien-App (iCloud, OneDrive, Schulserver), AirDrop an die Lehrkraft
+- [ ] „Zum Home-Bildschirm“: Start als Vollbild-App, danach im Flugmodus öffnen (offline)
+- [ ] dunkles Design
+
 ## Aufbau
 
 | Datei | Inhalt |
@@ -55,9 +83,12 @@ Klassen, Vererbung, abstrakte Klassen, Interfaces, `enum`, Arrays, Strings, `Arr
 | `doctools.js` | Dokumentationsansicht aus Javadoc-Kommentaren |
 | `completion.js` | Codevervollständigung (`Strg+Leertaste`) |
 | `diagtools.js` | Diagramm-Hilfen: Vererbungspfeil → `extends`/`implements`, Notizen und README in `package.bluej`/ZIP |
+| `touch.js` | Touch-Bedienung: Bedienmodus erkennen, iPad-Anführungszeichen zurückverwandeln |
+| `manifest.webmanifest`, `sw.js`, `icons/` | Web-App: Manifest, Service Worker (offline), App-Symbole |
 | `tests/regression.js` | Regressionstest für den Interpreter: `node tests/regression.js` (vergleicht mit `tests/erwartet.txt`) |
 | `tests/editor-diagramm.js` | Test für Dokumentation, Vervollständigung und Diagramm-Hilfen: `node tests/editor-diagramm.js` |
 | `tests/ereignisse.js` | Test für Maus-/Tastaturereignisse, Bilder und Töne: `node tests/ereignisse.js` |
+| `tests/ipad.js` | Test der Touch-Bedienung im emulierten iPad (Playwright): `node tests/ipad.js` |
 | `lib/jszip.min.js` | [JSZip](https://stuk.github.io/jszip/) 3.10.1 für ZIP-Dateien (MIT-Lizenz) |
 
 Inspiriert von den didaktischen Ideen von BlueJ. Unabhängiges Projekt, nicht mit BlueJ verbunden.
