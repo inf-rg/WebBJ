@@ -103,7 +103,9 @@ function parseBluej(text) {
     notes.push({ x, y, w: parseInt(props[`werkbank.note${i}.width`]) || 180, text: unescProp(props[`werkbank.note${i}.text`] || '') });
   }
   const showUses = props['package.showUses'] === undefined ? null : props['package.showUses'] !== 'false';
-  return { pos, notes, showUses };
+  const rx = parseInt(props['readme.x']), ry = parseInt(props['readme.y']);
+  const readme = isNaN(rx) || isNaN(ry) ? null : { x: rx, y: ry };
+  return { pos, notes, showUses, readme };
 }
 
 const README_TEMPLATE = `------------------------------------------------------------------------

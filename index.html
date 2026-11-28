@@ -77,25 +77,27 @@ button { cursor: pointer; }
 #arrows .hit { pointer-events: stroke; cursor: pointer; stroke: transparent; stroke-width: 12; }
 #arrows .hit:hover + line, #arrows line.hover { stroke-width: 2.6; }
 #arrows .rubber { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; }
-.diag-tools { position: sticky; left: 0; top: 0; z-index: 4; height: 0; width: 100%; display: flex; justify-content: flex-end; gap: 6px; pointer-events: none; }
+.diag-tools { position: sticky; left: 0; top: 0; z-index: 4; height: 0; width: 100%; display: flex; align-items: flex-start; justify-content: flex-end; gap: 6px; pointer-events: none; }
 .diag-tools .dt-group { pointer-events: auto; display: flex; gap: 2px; margin-top: 6px; padding: 3px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line); border-radius: 7px; box-shadow: var(--shadow); }
 .diag-tools .dt-group:last-child { margin-right: 8px; }
 .diag-tools .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.diag-tools .btn { white-space: nowrap; }
+@media (max-width: 560px) { .diag-tools { flex-wrap: wrap; gap: 0 6px; } .diag-tools .dt-group:last-child { margin-right: 4px; } .diag-tools .btn.small { padding: 3px 6px; } #dtHint > span { margin-top: 84px; } }
 .diag-tools .dt-zoom { min-width: 5.2ch; justify-content: center; font-variant-numeric: tabular-nums; }
 .pkgbar:not([hidden]) ~ .diag-tools .dt-group { margin-top: 38px; }
-.dt-hint { position: sticky; left: 0; top: 0; z-index: 4; height: 0; display: flex; justify-content: center; pointer-events: none; }
+.dt-hint { position: sticky; left: 0; top: 0; z-index: 4; height: 0; display: flex; align-items: flex-start; justify-content: center; pointer-events: none; }
 .dt-hint > span { margin-top: 48px; background: var(--accent); color: var(--accent-ink); border-radius: 6px; padding: 5px 10px; font-size: 13px; box-shadow: var(--shadow); pointer-events: auto; }
 .dt-hint button { margin-left: 8px; border: 0; background: color-mix(in srgb, var(--accent-ink) 22%, transparent); color: inherit; border-radius: 4px; padding: 1px 7px; }
 .diagram.linking .cbox { cursor: crosshair; }
 .cbox.link-src { outline: 2px dashed var(--accent); outline-offset: 3px; }
 .cbox.link-target { outline: 2px solid var(--accent); outline-offset: 3px; }
-.note { position: absolute; width: 180px; min-height: 48px; padding: 8px 10px 10px; box-sizing: border-box; background: #fff4b8; color: #3d3510; border: 1px solid #e0cf6a; border-radius: 2px 2px 2px 12px; box-shadow: var(--shadow); font-size: 12.5px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; user-select: none; touch-action: none; cursor: grab; }
-.note.empty { color: #8a7d3a; font-style: italic; }
-:root[data-theme="dark"] .note { background: #4a4420; color: #f3ebc0; border-color: #7a6d2a; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .note { background: #4a4420; color: #f3ebc0; border-color: #7a6d2a; } }
+.dnote { position: absolute; width: 180px; min-height: 48px; padding: 8px 10px 10px; box-sizing: border-box; background: #fff4b8; color: #3d3510; border: 1px solid #e0cf6a; border-radius: 2px 2px 2px 12px; box-shadow: var(--shadow); font-size: 12.5px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; user-select: none; touch-action: none; cursor: grab; }
+.dnote.empty { color: #8a7d3a; font-style: italic; }
+:root[data-theme="dark"] .dnote { background: #4a4420; color: #f3ebc0; border-color: #7a6d2a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dnote { background: #4a4420; color: #f3ebc0; border-color: #7a6d2a; } }
 .readme { position: absolute; width: 30px; height: 38px; cursor: grab; user-select: none; touch-action: none; }
 .readme svg { display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.25)); }
-.readme:focus-visible, .note:focus-visible { outline: 2px solid var(--obj); outline-offset: 2px; }
+.readme:focus-visible, .dnote:focus-visible { outline: 2px solid var(--obj); outline-offset: 2px; }
 textarea.notetext { width: 100%; min-height: 160px; box-sizing: border-box; font-family: var(--ui); font-size: 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 8px; resize: vertical; }
 textarea.notetext.mono { font-family: var(--mono); font-size: 13px; min-height: 300px; white-space: pre; }
 #arrows { position: absolute; inset: 0; pointer-events: none; overflow: visible; }

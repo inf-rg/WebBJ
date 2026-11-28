@@ -45,7 +45,7 @@ S.padEnv = new Env(S.benchEnv);
 let uid = 1; const newId = () => 'c' + Date.now().toString(36) + (uid++);
 
 const LIB = 'javawerkbank.library.v1';
-function projectData() { return { id: S.project.id, name: S.project.name, savedAt: Date.now(), classes: S.project.classes.map(c => ({ id: c.id, name: c.name, pkg: c.pkg || '', code: c.code, x: c.x, y: c.y })), pkgs: { ...(S.project.pkgs || {}) }, files: (S.project.files || []).map(f => ({ ...f })) }; }
+function projectData() { return { id: S.project.id, name: S.project.name, savedAt: Date.now(), classes: S.project.classes.map(c => ({ id: c.id, name: c.name, pkg: c.pkg || '', code: c.code, x: c.x, y: c.y })), pkgs: { ...(S.project.pkgs || {}) }, files: (S.project.files || []).map(f => ({ ...f })), notes: (S.project.notes || []).map(n => ({ ...n })), readme: S.project.readme || '', readmePos: S.project.readmePos ? { ...S.project.readmePos } : null }; }
 function readLib() { try { const l = JSON.parse(localStorage.getItem(LIB) || 'null'); if (l && l.projects) return l; } catch (e) { } return { projects: {} }; }
 function writeLib(l) { try { localStorage.setItem(LIB, JSON.stringify(l)); return true; } catch (e) { return false; } }
 let quotaWarned = false;
@@ -242,17 +242,186 @@ function renderDiagram() {
     el.style.left = c.x + 'px'; el.style.top = c.y + 'px'; el.dataset.id = c.id;
     el.tabIndex = 0; el.setAttribute('role', 'button');
     el.setAttribute('aria-label', `Klasse ${c.name}${st.dirty ? ', nicht übersetzt' : ''}${st.error ? ', enthält Fehler' : ''}`);
-    const stereo = info.kind === 'interface' ? '«interface»' : info.kind === 'enum' ? '«enum»' : info.abstract ? '«abstract»' : '';
+    const stereo = info.kind === 'interface' ? '«interface»' : info.kind === 'enum' ? '«enum»' : info.record ? '«record»' : info.abstract ? '«abstract»' : '';
+    if (st.dirty) el.title = 'Noch nicht übersetzt' + (st.error ? ' (enthält Fehler)' : '');
     el.innerHTML = `<div class="chead">${stereo}</div><div class="cname">${esc(c.name)}</div>${st.error ? '<span class="badge">Fehler</span>' : ''}`;
     attachBoxEvents(el, c);
     boxes.appendChild(el);
     maxX = Math.max(maxX, c.x + BOX_W + 80); maxY = Math.max(maxY, c.y + BOX_H + 80);
   }
-  const canvas = $('canvas'); canvas.style.width = maxX + 'px'; canvas.style.height = maxY + 'px';
-  $('arrows').setAttribute('width', maxX); $('arrows').setAttribute('height', maxY);
-  if (!S.project.classes.length && !allPackages().length) boxes.innerHTML = '<p class="hint-empty">Noch keine Klassen. Lege mit „+ Neue Klasse“ die erste an.</p>';
+  if (!S.project.classes.length && !allPackages().length) boxes.innerHTML = '<p class="hint-empty" style="top:56px">Noch keine Klassen. Lege mit „+ Neue Klasse“ die erste an.</p>';
   else if (S.curPkg && !boxes.querySelector('.cbox, .pbox:not(.up)')) { const h = document.createElement('p'); h.className = 'hint-empty'; h.style.top = '96px'; h.textContent = `Das Paket ${S.curPkg} ist noch leer. „+ Neue Klasse“ legt hier eine Klasse an.`; boxes.appendChild(h); }
+  if (!S.curPkg) boxes.appendChild(readmeBox());
+  for (const n of notesHere()) { const el = noteBox(n); boxes.appendChild(el); maxX = Math.max(maxX, n.x + (n.w || 180) + 80); maxY = Math.max(maxY, n.y + 140); }
+  const z = zoom();
+  const canvas = $('canvas'); canvas.style.width = Math.ceil(maxX * z) + 'px'; canvas.style.height = Math.ceil(maxY * z) + 'px';
+  const zl = $('zoomLayer'); zl.style.width = maxX + 'px'; zl.style.height = maxY + 'px'; zl.style.transform = z === 1 ? '' : `scale(${z})`;
+  $('arrows').setAttribute('width', maxX); $('arrows').setAttribute('height', maxY);
+  $('dtZoom').textContent = Math.round(z * 100) + ' %';
+  $('dtUses').setAttribute('aria-pressed', String(SET.showUses !== false));
   renderArrows();
+}
+// ---- Zoom und „Benutzt“-Pfeile (Einstellungen gelten für alle Projekte)
+const ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+function zoom() { const z = +SET.diagZoom; return z >= 0.3 && z <= 3 ? z : 1; }
+function setZoom(z, anchor) {
+  const d = $('diagram'), old = zoom(); z = Math.max(ZOOMS[0], Math.min(ZOOMS[ZOOMS.length - 1], z));
+  if (Math.abs(z - old) < 0.001) return;
+  // Punkt unter der Maus (bzw. Mitte) bleibt stehen
+  const r = d.getBoundingClientRect(); const ax = anchor ? anchor.x - r.left : d.clientWidth / 2, ay = anchor ? anchor.y - r.top : d.clientHeight / 2;
+  const cx = (d.scrollLeft + ax) / old, cy = (d.scrollTop + ay) / old;
+  SET.diagZoom = z; try { localStorage.setItem(SETTINGS, JSON.stringify(SET)); } catch (e) { }
+  renderDiagram();
+  d.scrollLeft = cx * z - ax; d.scrollTop = cy * z - ay;
+}
+function zoomStep(dir, anchor) { const z = zoom(); const i = ZOOMS.findIndex(v => v >= z - 0.001); const cur = i < 0 ? ZOOMS.length - 1 : i; const nx = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS[cur] > z + 0.001 && dir > 0 ? cur : cur + dir))]; setZoom(nx, anchor); }
+function toggleUses() { SET.showUses = SET.showUses === false; try { localStorage.setItem(SETTINGS, JSON.stringify(SET)); } catch (e) { } renderDiagram(); toast(SET.showUses ? '„Benutzt“-Pfeile werden angezeigt.' : '„Benutzt“-Pfeile sind ausgeblendet.'); }
+
+// ---- Verschiebbare Elemente (Notizen, README): Klick, Doppelklick, Ziehen
+function draggable(el, pos, { click, dbl, menu }) {
+  let start = null, moved = false;
+  el.addEventListener('pointerdown', (ev) => { if (ev.button !== 0 || link.active) return; start = { x: ev.clientX, y: ev.clientY, cx: pos.x, cy: pos.y }; moved = false; el.setPointerCapture(ev.pointerId); });
+  el.addEventListener('pointermove', (ev) => {
+    if (!start) return; const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
+    if (!moved && Math.hypot(dx, dy) < 5) return;
+    moved = true; hideMenu(); const z = zoom();
+    pos.x = Math.max(0, Math.round((start.cx + dx / z) / 4) * 4); pos.y = Math.max(0, Math.round((start.cy + dy / z) / 4) * 4);
+    el.style.left = pos.x + 'px'; el.style.top = pos.y + 'px';
+  });
+  el.addEventListener('pointerup', (ev) => { if (!start) return; const w = moved; start = null; if (w) { save(); renderDiagram(); return; } if (click) click(ev); });
+  el.addEventListener('dblclick', (ev) => { ev.preventDefault(); hideMenu(); if (dbl) dbl(); });
+  el.addEventListener('contextmenu', (ev) => { ev.preventDefault(); if (menu) menu(ev.clientX, ev.clientY); });
+  el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); if (dbl) dbl(); } else if ((ev.key === ' ' || ev.key === 'ContextMenu') && menu) { ev.preventDefault(); const r = el.getBoundingClientRect(); menu(r.left + 10, r.bottom); } });
+}
+// ---- Notizen im Diagramm (gespeichert im Projekt und in package.bluej)
+function notesHere() { return (S.project.notes || []).filter(n => (n.pkg || '') === S.curPkg); }
+function noteBox(n) {
+  const el = document.createElement('div'); el.className = 'dnote' + (n.text.trim() ? '' : ' empty');
+  el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; if (n.w) el.style.width = n.w + 'px';
+  el.tabIndex = 0; el.setAttribute('role', 'note'); el.setAttribute('aria-label', 'Notiz: ' + (n.text.trim() || 'leer'));
+  el.textContent = n.text.trim() ? n.text : '(leere Notiz – Doppelklick zum Schreiben)';
+  el.title = 'Doppelklick: bearbeiten · ziehen: verschieben';
+  const menu = (x, y) => showMenu(x, y, [{ header: 'Notiz' }, { label: 'Bearbeiten …', plain: true, action: () => noteDialog(n) }, { label: 'Entfernen', plain: true, danger: true, action: () => removeNote(n) }]);
+  draggable(el, n, { click: (ev) => menu(ev.clientX, ev.clientY), dbl: () => noteDialog(n), menu });
+  return el;
+}
+function addNote(at) {
+  const p = at || freeSpot();
+  const n = { id: newId(), pkg: S.curPkg, x: Math.max(0, Math.round(p.x)), y: Math.max(0, Math.round(p.y)), w: 180, text: '' };
+  (S.project.notes || (S.project.notes = [])).push(n); save(); renderDiagram(); noteDialog(n, true);
+}
+function removeNote(n) { S.project.notes = (S.project.notes || []).filter(x => x !== n); save(); renderDiagram(); }
+function noteDialog(n, isNew) {
+  const ta = document.createElement('textarea'); ta.className = 'notetext'; ta.value = n.text; ta.setAttribute('aria-label', 'Text der Notiz');
+  ta.placeholder = 'z. B. Aufgabe, Hinweis oder Erklärung zum Diagramm';
+  let done = false;
+  const ok = () => { done = true; n.text = ta.value.replace(/\s+$/, ''); if (isNew && !n.text) { removeNote(n); return; } save(); renderDiagram(); };
+  const ctl = openModal({ title: isNew ? 'Neue Notiz' : 'Notiz bearbeiten', body: ta, actions: [{ label: 'Abbrechen', action: () => { done = true; if (isNew && !n.text) removeNote(n); } }, { label: 'Übernehmen', primary: true, action: ok }] });
+  const close = ctl.close; ctl.close = () => { if (!done && isNew && !n.text) removeNote(n); close(); };
+  setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
+}
+// ---- Projektbeschreibung (README.TXT wie in BlueJ, Zettel oben links)
+function readmeBox() {
+  const pos = S.project.readmePos || (S.project.readmePos = { x: 6, y: 6 });
+  const el = document.createElement('div'); el.className = 'readme'; el.tabIndex = 0; el.setAttribute('role', 'button');
+  el.style.left = pos.x + 'px'; el.style.top = pos.y + 'px';
+  const has = !!(S.project.readme || '').trim();
+  el.setAttribute('aria-label', 'Projektbeschreibung (README.TXT)' + (has ? '' : ', noch leer'));
+  el.title = 'Projektbeschreibung (README.TXT) – Doppelklick öffnet sie';
+  el.innerHTML = `<svg width="30" height="38" viewBox="0 0 30 38" aria-hidden="true"><path d="M1.5 1.5h19l8 8v27h-27z" style="fill: var(--card); stroke: var(--muted)" stroke-width="1.3"/><path d="M20.5 1.5v8h8" style="fill: none; stroke: var(--muted)" stroke-width="1.3"/>${[15, 20, 25, 30].map((y, i) => `<line x1="6" y1="${y}" x2="${i === 3 ? 16 : 24}" y2="${y}" style="stroke: ${has ? 'var(--ink)' : 'var(--line)'}" stroke-width="1.6"/>`).join('')}</svg>`;
+  draggable(el, pos, { click: () => readmeDialog(), dbl: null, menu: (x, y) => showMenu(x, y, [{ label: 'Projektbeschreibung öffnen …', plain: true, action: readmeDialog }]) });
+  return el;
+}
+function readmeDialog() {
+  const wrap = document.createElement('div'); wrap.style.display = 'contents';
+  const p = document.createElement('p'); p.className = 'doc'; p.style.margin = '0';
+  p.textContent = 'Hier steht, worum es im Projekt geht und wie man es benutzt. Die Beschreibung wird im ZIP als README.TXT gespeichert, wie in BlueJ.';
+  const ta = document.createElement('textarea'); ta.className = 'notetext mono'; ta.setAttribute('aria-label', 'Projektbeschreibung');
+  ta.value = S.project.readme || WBDiag.README_TEMPLATE;
+  wrap.append(p, ta);
+  const ok = () => { const v = ta.value.replace(/\s+$/, ''); S.project.readme = v === WBDiag.README_TEMPLATE.trimEnd() ? '' : v; save(); renderDiagram(); };
+  openModal({ title: `Projektbeschreibung – ${S.project.name}`, body: wrap, wide: true, actions: [{ label: 'Abbrechen' }, { label: 'Speichern', primary: true, action: ok }] });
+  setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
+}
+// ---- Vererbungspfeil ziehen (setzt extends/implements im Quelltext, wie das Pfeil-Werkzeug in BlueJ)
+const link = { active: false, from: null, dragging: false, line: null };
+function setLinkMode(on, from) {
+  link.active = on; link.from = null; link.dragging = false;
+  $('diagram').classList.toggle('linking', on);
+  $('dtInherit').setAttribute('aria-pressed', String(on));
+  document.querySelectorAll('.cbox.link-src, .cbox.link-target').forEach(b => b.classList.remove('link-src', 'link-target'));
+  if (link.line) { link.line.remove(); link.line = null; }
+  const hint = $('dtHint');
+  if (on) { hint.hidden = false; hint.innerHTML = '<span>Ziehe von der <b>Unterklasse</b> zur <b>Oberklasse</b> (oder klicke nacheinander beide an). <button type="button" id="dtCancel">Abbrechen</button></span>'; $('dtCancel').addEventListener('click', () => setLinkMode(false)); hideMenu(); }
+  else { hint.hidden = true; hint.innerHTML = ''; }
+  if (on && from) linkFrom(from);
+}
+function canvasPoint(ev) { const r = $('canvas').getBoundingClientRect(); const z = zoom(); return { x: (ev.clientX - r.left) / z, y: (ev.clientY - r.top) / z }; }
+function linkFrom(c) {
+  link.from = c;
+  const el = document.querySelector(`.cbox[data-id="${c.id}"]`); if (el) el.classList.add('link-src');
+  if (!link.line) { link.line = document.createElementNS('http://www.w3.org/2000/svg', 'line'); link.line.setAttribute('class', 'rubber'); link.line.setAttribute('marker-end', 'url(#mInherit)'); $('arrows').appendChild(link.line); }
+  const r = boxRect(c); const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  for (const [k, v] of [['x1', cx], ['y1', cy], ['x2', cx], ['y2', cy]]) link.line.setAttribute(k, v);
+  $('dtHint').querySelector('span').firstChild.textContent = `${c.name} erbt von … – jetzt die Oberklasse oder das Interface `;
+}
+function boxUnder(ev) { const t = document.elementFromPoint(ev.clientX, ev.clientY); const b = t && t.closest('.cbox'); return b ? classById(b.dataset.id) : null; }
+function linkMove(ev) {
+  if (!link.from || !link.line) return;
+  const p = canvasPoint(ev); const t = boxUnder(ev);
+  document.querySelectorAll('.cbox.link-target').forEach(b => b.classList.remove('link-target'));
+  let tx = p.x, ty = p.y;
+  if (t && t !== link.from) { const el = document.querySelector(`.cbox[data-id="${t.id}"]`); if (el) el.classList.add('link-target'); const r = boxRect(t); const e = edgePoint(r, ...(() => { const a = boxRect(link.from); return [a.x + a.w / 2, a.y + a.h / 2]; })()); tx = e.x; ty = e.y; }
+  const a = boxRect(link.from); const s = edgePoint(a, tx, ty);
+  link.line.setAttribute('x1', s.x); link.line.setAttribute('y1', s.y); link.line.setAttribute('x2', tx); link.line.setAttribute('y2', ty);
+}
+function linkUp(ev) {
+  const t = boxUnder(ev);
+  const wasDrag = link.dragging; link.dragging = false;
+  if (!link.from) return;
+  if (t && t !== link.from) { const from = link.from; setLinkMode(false); applyInheritance(from, t); return; }
+  if (!wasDrag && !t) setLinkMode(false);
+}
+// Würde sub → sup einen Kreis ergeben? (sup erbt schon direkt oder indirekt von sub)
+function inheritsFrom(name, target, seen = new Set()) {
+  if (name === target) return true; if (seen.has(name)) return false; seen.add(name);
+  const c = S.project.classes.find(k => k.name === name); const i = c && S.info[c.id]; if (!i) return false;
+  return [i.superName, ...(i.interfaces || [])].filter(Boolean).some(n => inheritsFrom(n, target, seen));
+}
+function setClassCode(c, code) {
+  if (S.editing === c.id && edMode === 'src') { edText.focus({ preventScroll: true }); const top = edText.scrollTop; edText.setSelectionRange(0, edText.value.length); insertText(code); edText.setSelectionRange(0, 0); edText.scrollTop = top; syncScroll(); syncEditor(); }
+  else { c.code = code; if (S.editing === c.id) edText.value = code; markDirty(c.id); refreshInfo(c); save(); if (S.editing === c.id) renderEditorView(); }
+  renderDiagram();
+}
+function applyInheritance(sub, sup) {
+  syncEditor();
+  const si = S.info[sup.id] || {};
+  const superKind = si.record ? 'record' : si.kind || 'class';
+  if (inheritsFrom(sup.name, sub.name)) { toast(`Das geht nicht: ${sup.name} erbt schon von ${sub.name}. Es entstünde ein Kreis.`, true); return; }
+  const r = WBDiag.setRelation(sub.code, sup.name, superKind, JavaRT.lex);
+  if (r.error) { toast(r.error, true); return; }
+  if (r.change === 'none') { toast(`${sub.name} ${r.clause === 'implements' ? 'implementiert' : 'erbt'} schon von ${sup.name}.`); return; }
+  const doIt = () => { setClassCode(sub, r.code); toast(`In ${sub.name} steht jetzt „${r.clause} ${sup.name}“. Zum Ausprobieren neu übersetzen.`); };
+  if (r.replaced) confirmModal(`${sub.name} erbt schon von ${r.replaced}`, `Eine Klasse kann in Java nur von einer Oberklasse erben. Soll ${sub.name} statt von ${r.replaced} von ${sup.name} erben?`, 'Ersetzen', doIt);
+  else doIt();
+}
+function removeInheritance(sub, supName) {
+  syncEditor();
+  const r = WBDiag.removeRelation(sub.code, supName, JavaRT.lex);
+  if (r.error) { toast(r.error, true); return; }
+  setClassCode(sub, r.code); toast(`Vererbung ${sub.name} → ${supName} aus dem Quelltext entfernt.`);
+}
+function diagramMenu(ev) {
+  const at = canvasPoint(ev);
+  showMenu(ev.clientX, ev.clientY, [
+    { label: '+ Neue Klasse …', plain: true, action: newClassDialog },
+    { label: '+ Notiz hier', plain: true, action: () => addNote(at) },
+    { label: S.curPkg ? `Neues Paket in ${S.curPkg} …` : 'Neues Paket …', plain: true, action: newPackageDialog },
+    { sep: true },
+    { label: 'Vererbungspfeil ziehen', plain: true, action: () => setLinkMode(true) },
+    { label: '„Benutzt“-Pfeile anzeigen', plain: true, check: SET.showUses !== false, action: toggleUses },
+    { label: 'Projektbeschreibung (README) …', plain: true, action: readmeDialog },
+  ]);
 }
 // Paket-Symbol im Diagramm (Ordner wie in BlueJ): Doppelklick öffnet, Ziehen verschiebt
 function pkgBox(label, pos, open, isUp, full) {
@@ -269,12 +438,14 @@ function pkgBox(label, pos, open, isUp, full) {
     if (!start) return; const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
     if (!moved && Math.hypot(dx, dy) < 5) return;
     moved = true; hideMenu();
-    pos.x = Math.max(0, Math.round((start.cx + dx) / 4) * 4); pos.y = Math.max(0, Math.round((start.cy + dy) / 4) * 4);
+    const z = zoom();
+    pos.x = Math.max(0, Math.round((start.cx + dx / z) / 4) * 4); pos.y = Math.max(0, Math.round((start.cy + dy / z) / 4) * 4);
     el.style.left = pos.x + 'px'; el.style.top = pos.y + 'px';
   });
   el.addEventListener('pointerup', (ev) => {
     if (!start) return; const wasMoved = moved; start = null;
     if (wasMoved) { save(); renderDiagram(); return; }
+    if (link.active) return;
     if (isUp) { open(); return; }
     showMenu(ev.clientX, ev.clientY, [{ header: 'Paket ' + full }, { label: 'Öffnen', plain: true, action: open }, { label: 'Neue Klasse darin …', plain: true, action: () => { showPackage(full); newClassDialog(); } }, { label: 'Paket entfernen', plain: true, danger: true, action: () => removePackageDialog(full) }]);
   });
@@ -326,6 +497,14 @@ function renderArrows() {
   const line = (from, to, kind) => {
     const a = boxRect(from), b = boxRect(to);
     const p1 = edgePoint(a, b.x + b.w / 2, b.y + b.h / 2), p2 = edgePoint(b, a.x + a.w / 2, a.y + a.h / 2);
+    if (kind !== 'uses') {
+      // breite unsichtbare Linie zum Anklicken: Vererbung entfernen
+      const h = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      h.setAttribute('x1', p1.x); h.setAttribute('y1', p1.y); h.setAttribute('x2', p2.x); h.setAttribute('y2', p2.y); h.setAttribute('class', 'hit');
+      const t = document.createElementNS('http://www.w3.org/2000/svg', 'title'); t.textContent = `${from.name} ${kind === 'extends' ? 'erbt von' : 'implementiert'} ${to.name} – klicken zum Bearbeiten`; h.appendChild(t);
+      h.addEventListener('click', (ev) => { if (link.active) return; showMenu(ev.clientX, ev.clientY, [{ header: `${from.name} ${kind} ${to.name}` }, { label: 'Pfeil entfernen (ändert den Quelltext)', plain: true, danger: true, action: () => removeInheritance(from, to.name) }, { label: `${from.name} bearbeiten`, plain: true, action: () => openEditor(from.id) }]); });
+      layer.appendChild(h);
+    }
     const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     l.setAttribute('x1', p1.x); l.setAttribute('y1', p1.y); l.setAttribute('x2', p2.x); l.setAttribute('y2', p2.y);
     l.setAttribute('stroke-width', '1.5');
@@ -339,6 +518,7 @@ function renderArrows() {
     if (info.superName && names.has(info.superName)) { line(c, names.get(info.superName), 'extends'); drawn.add(c.name + '>' + info.superName); }
     for (const i of info.interfaces || []) if (names.has(i)) { line(c, names.get(i), 'implements'); drawn.add(c.name + '>' + i); }
   }
+  if (SET.showUses === false) return;
   for (const c of vis) {
     const info = S.info[c.id]; if (!info || !info.ids) continue;
     for (const n of info.ids) {
@@ -351,27 +531,31 @@ function attachBoxEvents(el, c) {
   let start = null, moved = false;
   el.addEventListener('pointerdown', (ev) => {
     if (ev.button !== 0) return;
+    if (link.active) { ev.preventDefault(); hideMenu(); if (!link.from) { linkFrom(c); link.dragging = true; el.setPointerCapture(ev.pointerId); } return; }
     start = { x: ev.clientX, y: ev.clientY, cx: c.x, cy: c.y }; moved = false;
     el.setPointerCapture(ev.pointerId);
   });
   el.addEventListener('pointermove', (ev) => {
+    if (link.active) { if (link.from) linkMove(ev); return; }
     if (!start) return;
     const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
     if (!moved && Math.hypot(dx, dy) < 5) return;
     moved = true; hideMenu();
-    c.x = Math.max(0, Math.round((start.cx + dx) / 4) * 4); c.y = Math.max(0, Math.round((start.cy + dy) / 4) * 4);
+    const z = zoom();
+    c.x = Math.max(0, Math.round((start.cx + dx / z) / 4) * 4); c.y = Math.max(0, Math.round((start.cy + dy / z) / 4) * 4);
     el.style.left = c.x + 'px'; el.style.top = c.y + 'px';
     renderArrows();
   });
   el.addEventListener('pointerup', (ev) => {
+    if (link.active) { linkUp(ev); return; }
     if (!start) return;
     const wasMoved = moved; start = null;
     if (wasMoved) { save(); renderDiagram(); return; }
     selectClass(c.id);
     classMenu(c, ev.clientX, ev.clientY);
   });
-  el.addEventListener('dblclick', (ev) => { ev.preventDefault(); hideMenu(); openEditor(c.id); });
-  el.addEventListener('contextmenu', (ev) => { ev.preventDefault(); selectClass(c.id); classMenu(c, ev.clientX, ev.clientY); });
+  el.addEventListener('dblclick', (ev) => { ev.preventDefault(); if (link.active) return; hideMenu(); openEditor(c.id); });
+  el.addEventListener('contextmenu', (ev) => { ev.preventDefault(); if (link.active) return; selectClass(c.id); classMenu(c, ev.clientX, ev.clientY); });
   el.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') { ev.preventDefault(); openEditor(c.id); }
     else if (ev.key === ' ' || ev.key === 'ContextMenu') { ev.preventDefault(); const r = el.getBoundingClientRect(); classMenu(c, r.left + 20, r.bottom); }
@@ -404,7 +588,7 @@ function showMenu(x, y, items) {
   const first = menuEl.querySelector('button'); if (first) first.focus({ preventScroll: true });
 }
 function hideMenu() { menuEl.hidden = true; }
-document.addEventListener('pointerdown', (ev) => { if (!menuEl.hidden && !menuEl.contains(ev.target) && !ev.target.closest('.cbox, .obj, #btnProject')) hideMenu(); });
+document.addEventListener('pointerdown', (ev) => { if (!menuEl.hidden && !menuEl.contains(ev.target) && !ev.target.closest('.cbox, .obj, #btnProject, .dnote, .readme, .pbox')) hideMenu(); });
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') { if (!menuEl.hidden) hideMenu(); else if (modals.length) modals[modals.length - 1].close(); }
   if (!menuEl.hidden && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
@@ -427,6 +611,8 @@ function classMenu(c, x, y) {
     items.push({ label: 'Übersetzen', plain: true, action: () => compileAll() });
   }
   items.push({ label: 'Bearbeiten', plain: true, action: () => openEditor(c.id) });
+  items.push({ label: 'Dokumentation anzeigen', plain: true, action: () => { openEditor(c.id); setEdMode('doc'); } });
+  items.push({ label: 'Erbt von … (Pfeil ziehen)', plain: true, action: () => setLinkMode(true, c) });
   items.push({ label: 'Entfernen', plain: true, danger: true, action: () => confirmModal(`Klasse ${c.name} entfernen?`, 'Der Quelltext wird gelöscht. Objekte auf der Objektleiste werden beim nächsten Übersetzen entfernt.', 'Entfernen', () => removeClass(c.id)) });
   showMenu(x, y, items);
 }
@@ -697,7 +883,7 @@ function compileAll(opts = {}) {
   gfx.closeAll();
   clearBench(); S.padEnv = new Env(S.benchEnv);
   renderDiagram();
-  if (S.editing) setStatus('Übersetzt – keine Fehler.', 'ok');
+  if (S.editing) { setStatus('Übersetzt – keine Fehler.', 'ok'); if (edMode === 'doc') renderDoc(); }
   if (!opts.silent) toast(hadBench ? 'Übersetzt. Die Objektleiste wurde geleert.' : 'Übersetzt – keine Fehler.');
   return true;
 }
@@ -708,7 +894,7 @@ function markDirty(id) {
 
 // ------------------------------------------------------------ Einstellungen
 const SETTINGS = 'javawerkbank.settings.v1';
-const SET_DEFAULT = { fontSize: 13, theme: 'auto', scopes: true, autoClose: true, indent: 4, termWindow: true, termClear: false, termLog: false };
+const SET_DEFAULT = { fontSize: 13, theme: 'auto', scopes: true, autoClose: true, indent: 4, termWindow: true, termClear: false, termLog: false, diagZoom: 1, showUses: true };
 const SET = (() => { try { return { ...SET_DEFAULT, ...(JSON.parse(localStorage.getItem(SETTINGS) || 'null') || {}) }; } catch (e) { return { ...SET_DEFAULT }; } })();
 const FONT_SIZES = [11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32];
 const LH = () => Math.round(SET.fontSize * 1.54);
@@ -725,10 +911,10 @@ function applySettings(persist) {
   if (SET.theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', SET.theme);
   measureChar();
   if (persist) { try { localStorage.setItem(SETTINGS, JSON.stringify(SET)); } catch (e) { } }
-  if (S.editing) renderEditor();
+  if (S.editing && edMode === 'src') renderEditor();
 }
 applySettings(false);
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { measureChar(); if (S.editing) renderEditor(); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { measureChar(); if (S.editing && edMode === 'src') renderEditor(); });
 function changeFontSize(dir) {
   let i = FONT_SIZES.indexOf(SET.fontSize); if (i < 0) i = FONT_SIZES.indexOf(13);
   i = Math.max(0, Math.min(FONT_SIZES.length - 1, i + dir)); SET.fontSize = FONT_SIZES[i]; applySettings(true);
@@ -835,12 +1021,48 @@ function openEditor(id) {
   const st = S.status[id] || {};
   if (st.error) { errLine = st.error.line; setStatus(`Zeile ${st.error.line}: ${st.error.message}`, 'err', st.error.line); }
   else setStatus(st.dirty ? 'Geändert – noch nicht übersetzt.' : 'Übersetzt.', st.dirty ? '' : 'ok');
-  renderEditor();
+  closeCompletion();
+  renderEditorView();
   selectClass(id);
-  setTimeout(() => { edText.focus({ preventScroll: true }); if (errLine) gotoLine(errLine); }, 0);
+  if (edMode === 'src') setTimeout(() => { edText.focus({ preventScroll: true }); if (errLine) gotoLine(errLine); }, 0);
   renderArrows();
 }
-function closeEditor() { syncEditor(); closeFind(false); S.editing = null; $('editorPane').hidden = true; renderDiagram(); }
+// ---- Ansicht Quelltext / Dokumentation (wie der Umschalter im BlueJ-Editor)
+let edMode = 'src';
+function renderEditorView() {
+  const doc = edMode === 'doc';
+  document.querySelector('#editorPane .ed-body').hidden = doc;
+  $('edDoc').hidden = !doc;
+  $('edModeSrc').setAttribute('aria-pressed', String(!doc)); $('edModeDoc').setAttribute('aria-pressed', String(doc));
+  $('edCompile').hidden = doc;
+  const sm = $('edTitle').querySelector('small'); if (sm) sm.textContent = sm.textContent.replace(/(Quelltext|Dokumentation)$/, doc ? 'Dokumentation' : 'Quelltext');
+  if (doc) { closeFind(false); renderDoc(); } else renderEditor();
+}
+function renderDoc() {
+  const c = classById(S.editing); if (!c) return;
+  const res = WBDoc.build(c.code, { Parser: JavaRT.Parser, typeStr }, { all: $('docAll').checked });
+  $('docBody').innerHTML = WBDoc.html(res, { all: $('docAll').checked });
+}
+function setEdMode(m) {
+  if (!S.editing || m === edMode) { if (S.editing && m === 'doc') renderDoc(); return; }
+  syncEditor(); closeCompletion();
+  edMode = m; renderEditorView();
+  if (m === 'src') setTimeout(() => edText.focus({ preventScroll: true }), 0); else $('docBody').focus({ preventScroll: true });
+}
+$('edModeSrc').addEventListener('click', () => setEdMode('src'));
+$('edModeDoc').addEventListener('click', () => setEdMode('doc'));
+$('docAll').addEventListener('change', renderDoc);
+$('docBody').addEventListener('click', (ev) => {
+  const src = ev.target.closest('.doc-src');
+  if (src) { const line = +src.dataset.line; setEdMode('src'); setTimeout(() => gotoLine(line), 0); return; }
+  const a = ev.target.closest('a[data-anchor]');
+  if (a) { ev.preventDefault(); const t = document.getElementById(a.dataset.anchor); if (t) { t.scrollIntoView({ block: 'start', behavior: 'smooth' }); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1200); } }
+});
+$('edDoc').addEventListener('keydown', (ev) => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'j') { ev.preventDefault(); setEdMode('src'); }
+  else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') { ev.preventDefault(); compileAll(); }
+});
+function closeEditor() { syncEditor(); closeFind(false); closeCompletion(); S.editing = null; $('editorPane').hidden = true; renderDiagram(); }
 function syncEditor() {
   if (!S.editing) return;
   const c = classById(S.editing); if (!c) return;
@@ -849,7 +1071,7 @@ function syncEditor() {
   if (old !== c.name) { $('edTitle').innerHTML = `${esc(c.name)}<small>Quelltext</small>`; }
   save();
 }
-function markErrorLine(line, msg) { errLine = line; setStatus(`Zeile ${line}: ${msg}`, 'err', line); renderEditor(); gotoLine(line); }
+function markErrorLine(line, msg) { if (edMode !== 'src') { edMode = 'src'; renderEditorView(); } errLine = line; setStatus(`Zeile ${line}: ${msg}`, 'err', line); renderEditor(); gotoLine(line); }
 function scrollToLine(line) {
   const lh = LH(), top = (line - 1) * lh, vis = edText.clientHeight;
   if (top < edText.scrollTop + lh || top > edText.scrollTop + vis - 3 * lh) edText.scrollTop = Math.max(0, top - Math.floor(vis / 3));
@@ -879,11 +1101,14 @@ function gotoLineDialog() {
 let edTimer = null;
 edText.addEventListener('input', () => {
   if (errLine) { errLine = 0; }
+  if (cmpl.open) setTimeout(updateCompletion, 0);
   renderEditor();
   const c = classById(S.editing); if (c) { markDirty(c.id); setStatus('Geändert – noch nicht übersetzt.'); }
   clearTimeout(edTimer); edTimer = setTimeout(() => { const before = c && c.name; syncEditor(); if (c && (before !== c.name)) renderDiagram(); else renderArrows(); }, 400);
 });
-edText.addEventListener('scroll', syncScroll);
+edText.addEventListener('scroll', () => { syncScroll(); if (cmpl.open) placeCompletion(); });
+edText.addEventListener('blur', () => setTimeout(() => { if (cmpl.open && document.activeElement !== edText) closeCompletion(); }, 120));
+edText.addEventListener('mousedown', () => closeCompletion());
 for (const ev of ['keyup', 'mouseup', 'focus', 'blur']) edText.addEventListener(ev, () => renderDeco());
 window.addEventListener('resize', () => { if (S.editing) renderDeco(); });
 function insertText(t) { if (!document.execCommand('insertText', false, t)) { const s = edText.selectionStart, e = edText.selectionEnd; edText.setRangeText(t, s, e, 'end'); edText.dispatchEvent(new Event('input')); } }
@@ -911,11 +1136,14 @@ function autoIndent() {
 }
 const OPEN_CLOSE = { '(': ')', '[': ']' };
 edText.addEventListener('keydown', (ev) => {
+  if (cmpl.open && completionKey(ev)) return;
   const v = edText.value, s = edText.selectionStart, e = edText.selectionEnd;
   const ctrl = ev.ctrlKey || ev.metaKey;
   if (ctrl && !ev.altKey) {
     const k = ev.key.toLowerCase();
-    if (k === 's') { ev.preventDefault(); compileAll(); return; }
+    if (k === 's') { ev.preventDefault(); closeCompletion(); compileAll(); return; }
+    if (k === 'j') { ev.preventDefault(); setEdMode('doc'); return; }
+    if (ev.code === 'Space' || k === ' ') { ev.preventDefault(); openCompletion(); return; }
     if (k === 'f' && ev.shiftKey) { ev.preventDefault(); autoIndent(); return; }
     if (k === 'f') { ev.preventDefault(); openFind(false); return; }
     if (k === 'h' || k === 'r') { ev.preventDefault(); openFind(true); return; }
@@ -981,6 +1209,8 @@ $('edMenu').addEventListener('click', () => {
     { label: 'Suchen …   Strg+F', plain: true, action: () => openFind(false) },
     { label: 'Suchen und Ersetzen …   Strg+H', plain: true, action: () => openFind(true) },
     { label: 'Gehe zu Zeile …   Strg+G', plain: true, action: gotoLineDialog },
+    { label: 'Vervollständigen …   Strg+Leertaste', plain: true, action: () => { edText.focus(); openCompletion(); } },
+    { label: (edMode === 'doc' ? 'Quelltext anzeigen' : 'Dokumentation anzeigen') + '   Strg+J', plain: true, action: () => setEdMode(edMode === 'doc' ? 'src' : 'doc') },
     { sep: true },
     { label: 'Automatisch einrücken   Strg+Umschalt+F', plain: true, action: autoIndent },
     { label: 'Ein-/Auskommentieren   Strg+#', plain: true, action: toggleComment },
@@ -990,6 +1220,105 @@ $('edMenu').addEventListener('click', () => {
     { label: (SET.scopes ? 'Bereichsfärbung ausschalten' : 'Bereichsfärbung einschalten'), plain: true, action: () => { SET.scopes = !SET.scopes; applySettings(true); } },
   ]);
 });
+
+// ------------------------------------------------------------ Codevervollständigung (Strg+Leertaste)
+const cmpl = { open: false, items: [], sel: 0, from: 0, res: null };
+const declCache = new Map();   // Quelltext → geparste Deklaration
+const lastGood = new Map();    // Klassen-id → letzte fehlerfreie Deklaration (beim Tippen ist der Text oft unvollständig)
+function parseDecl(code) {
+  if (declCache.has(code)) return declCache.get(code);
+  let d = null; try { const ds = new JavaRT.Parser(code).parseUnit(); d = ds[0] || null; } catch (e) { }
+  if (declCache.size > 200) declCache.clear();
+  declCache.set(code, d); return d;
+}
+function declForEditing(code, pos) {
+  const c = classById(S.editing); if (!c) return null;
+  let d = parseDecl(code);
+  if (!d) {   // aktuelle Zeile weglassen (dort wird gerade getippt) und erneut versuchen
+    const ls = code.lastIndexOf('\n', pos - 1) + 1; let le = code.indexOf('\n', pos); if (le < 0) le = code.length;
+    d = parseDecl(code.slice(0, ls) + code.slice(le));
+  }
+  if (d) lastGood.set(c.id, d); else d = lastGood.get(c.id) || null;
+  return d;
+}
+function completionEngine(code, pos) {
+  const cur = classById(S.editing);
+  const curDecl = declForEditing(code, pos);
+  const curName = (curDecl && curDecl.name) || (cur && cur.name);
+  return WBComplete.create({
+    decl: (n) => { if (n === curName) return curDecl; const c = classByName(n); if (!c) return null; const d = parseDecl(c.code); if (d) lastGood.set(c.id, d); return d || lastGood.get(c.id) || null; },
+    rt, typeStr, lex: JavaRT.lex, current: curName,
+    classNames: () => S.project.classes.map(c => c.name),
+  });
+}
+function openCompletion() {
+  if (!S.editing || edMode !== 'src') return;
+  cmpl.open = true; updateCompletion(true);
+}
+function updateCompletion(first) {
+  if (!cmpl.open) return;
+  const pos = edText.selectionStart;
+  if (edText.selectionEnd !== pos) { closeCompletion(); return; }
+  const res = completionEngine(edText.value, pos).suggest(edText.value, pos);
+  if (!first && (res.from !== cmpl.from || (!res.items.length && !res.prefix))) { closeCompletion(); return; }
+  cmpl.res = res; cmpl.items = res.items; cmpl.from = res.from;
+
+  cmpl.sel = 0;
+  if (first && res.items.length === 1 && res.prefix) { acceptCompletion(0); return; }   // eindeutig: gleich einsetzen
+  renderCompletion();
+}
+function renderCompletion() {
+  const box = $('cmpl'), list = $('cmplList');
+  const r = cmpl.res;
+  $('cmplHead').textContent = r.type ? (r.isStatic ? `Klasse ${r.type}` : `Typ ${r.type}`) + (r.prefix ? ` · „${r.prefix}…“` : '') : (r.prefix ? `„${r.prefix}…“` : 'Vorschläge');
+  const icon = { method: 'm', field: 'f', var: 'v', class: 'K', kw: '·' };
+  list.innerHTML = cmpl.items.length ? cmpl.items.map((it, i) => `<li role="option" id="cmplI${i}" data-i="${i}" class="${it.inherited ? 'inh' : ''}" aria-selected="${i === cmpl.sel}"><span class="k ${it.kind}">${icon[it.kind] || ''}</span><span class="l">${esc(it.label)}</span><span class="d">${esc(it.detail || '')}</span></li>`).join('')
+    : `<li class="none">${esc(r.reason || 'Keine Vorschläge.')}</li>`;
+  box.hidden = false; placeCompletion(); showCompletionDoc();
+}
+function showCompletionDoc() {
+  const it = cmpl.items[cmpl.sel]; const d = $('cmplDoc');
+  {
+    const li = $('cmplList').querySelector(`[data-i="${cmpl.sel}"]`); if (li) li.scrollIntoView({ block: 'nearest' });
+    $('cmplList').querySelectorAll('li[aria-selected]').forEach(x => x.setAttribute('aria-selected', String(+x.dataset.i === cmpl.sel)));
+  }
+  if (!it) { d.textContent = ''; return; }
+  const doc = it.doc ? cleanDoc(it.doc) : '';
+  d.textContent = (it.owner && it.inherited && it.kind !== 'class' && it.kind !== 'kw' ? `aus ${it.owner}\n` : '') + doc;
+}
+function placeCompletion() {
+  const box = $('cmpl'); if (box.hidden) return;
+  const a = analyse(); const pos = cmpl.from; const ln = WBEd.lineOf(a.starts, pos);
+  const col = WBEd.visCol(a.lines[ln], pos - a.starts[ln]);
+  const wrap = edText.parentElement; const W = wrap.clientWidth, H = wrap.clientHeight;
+  let x = PAD_X + col * charW - edText.scrollLeft - 24, y = PAD_Y + (ln + 1) * LH() - edText.scrollTop + 2;
+  const bw = box.offsetWidth, bh = box.offsetHeight;
+  x = Math.max(4, Math.min(x, W - bw - 4));
+  if (y + bh > H - 4 && y - LH() - bh - 4 > 0) y = y - LH() - bh - 4;
+  box.style.left = x + 'px'; box.style.top = Math.max(2, y) + 'px';
+}
+function closeCompletion() { if (!cmpl.open && $('cmpl').hidden) return; cmpl.open = false; $('cmpl').hidden = true; }
+function acceptCompletion(i) {
+  const it = cmpl.items[i]; if (!it) { closeCompletion(); return; }
+  const pos = edText.selectionStart;
+  let text = it.insert, back = 0;
+  if (it.kind === 'method') { const noArgs = /\(\)$/.test(it.label); text = it.name + '()'; back = noArgs ? 0 : 1; if (edText.value[pos] === '(') { text = it.name; back = 0; } }
+  closeCompletion();
+  edText.focus({ preventScroll: true }); edText.setSelectionRange(cmpl.from, pos); insertText(text);
+  if (back) { const p = edText.selectionStart - back; edText.setSelectionRange(p, p); }
+  renderDeco();
+}
+function completionKey(ev) {
+  const n = cmpl.items.length;
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); if (n) { cmpl.sel = (cmpl.sel + (ev.key === 'ArrowDown' ? 1 : -1) + n) % n; showCompletionDoc(); } return true; }
+  if (ev.key === 'PageDown' || ev.key === 'PageUp') { ev.preventDefault(); if (n) { cmpl.sel = Math.max(0, Math.min(n - 1, cmpl.sel + (ev.key === 'PageDown' ? 8 : -8))); showCompletionDoc(); } return true; }
+  if (ev.key === 'Enter' || ev.key === 'Tab') { if (!n) { closeCompletion(); return false; } ev.preventDefault(); acceptCompletion(cmpl.sel); return true; }
+  if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeCompletion(); return true; }
+  if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'Home' || ev.key === 'End') { closeCompletion(); return false; }
+  return false;
+}
+$('cmplList').addEventListener('mousedown', (ev) => { ev.preventDefault(); const li = ev.target.closest('li[data-i]'); if (!li) return; cmpl.sel = +li.dataset.i; showCompletionDoc(); });
+$('cmplList').addEventListener('click', (ev) => { const li = ev.target.closest('li[data-i]'); if (li) acceptCompletion(+li.dataset.i); });
 
 // ------------------------------------------------------------ Suchen und Ersetzen
 const find = { open: false, q: '', qLen: 0, matches: [], cur: -1 };
@@ -1079,7 +1408,7 @@ function template0(name, kind) {
   return `/**\n * Beschreibe hier die Klasse ${name}.\n *\n * @author (dein Name)\n */\npublic class ${name} {\n    // Attribute\n    private int x;\n\n    /**\n     * Konstruktor für Objekte der Klasse ${name}.\n     */\n    public ${name}() {\n        x = 0;\n    }\n\n    /**\n     * Ein Beispiel für eine Methode.\n     *\n     * @param y ein Parameter\n     * @return die Summe aus x und y\n     */\n    public int beispielMethode(int y) {\n        return x + y;\n    }\n}\n`;
 }
 function freeSpot() {
-  const taken = [...visibleClasses(), ...Object.entries(S.project.pkgs || {}).filter(([k]) => k === '$up' ? S.curPkg : parentPkg(k) === S.curPkg).map(([, v]) => v)];
+  const taken = [...visibleClasses(), ...(S.project.notes || []).filter(n => (n.pkg || '') === S.curPkg), ...Object.entries(S.project.pkgs || {}).filter(([k]) => k === '$up' ? S.curPkg : parentPkg(k) === S.curPkg).map(([, v]) => v)];
   for (let row = 0; row < 30; row++) for (let col = 0; col < 6; col++) {
     const x = 40 + col * 200, y = 40 + row * 140;
     if (!taken.some(c => Math.abs(c.x - x) < 170 && Math.abs(c.y - y) < 100)) return { x, y };
@@ -1119,7 +1448,7 @@ function removeClass(id) {
 
 // ------------------------------------------------------------ Projekte
 function loadProject(p, { benchFrom } = {}) {
-  S.project = { id: p.id || ('p' + newId()), name: p.name, classes: p.classes.map(c => ({ id: c.id || newId(), name: c.name, pkg: c.pkg ?? (quickInfo(c.code).pkg || ''), code: c.code, x: c.x ?? 40, y: c.y ?? 40 })), pkgs: { ...(p.pkgs || {}) }, files: (p.files || []).map(f => ({ ...f })) };
+  S.project = { id: p.id || ('p' + newId()), name: p.name, classes: p.classes.map(c => ({ id: c.id || newId(), name: c.name, pkg: c.pkg ?? (quickInfo(c.code).pkg || ''), code: c.code, x: c.x ?? 40, y: c.y ?? 40 })), pkgs: { ...(p.pkgs || {}) }, files: (p.files || []).map(f => ({ ...f })), notes: (p.notes || []).map(n => ({ id: n.id || newId(), pkg: n.pkg || '', x: n.x ?? 40, y: n.y ?? 40, w: n.w || 180, text: n.text || '' })), readme: p.readme || '', readmePos: p.readmePos || null };
   S.curPkg = '';
   preloadAssets();
   S.status = {}; S.info = {}; S.editing = null; $('editorPane').hidden = true;
@@ -1142,6 +1471,8 @@ function projectMenu() {
   items.push({ label: 'Projekt umbenennen', plain: true, action: renameProjectDialog });
   items.push({ label: 'Kopie speichern unter …', plain: true, action: saveAsDialog });
   items.push({ label: S.curPkg ? `Neues Paket in ${S.curPkg} …` : 'Neues Paket …', plain: true, action: newPackageDialog });
+  items.push({ label: 'Projektbeschreibung (README) …', plain: true, action: readmeDialog });
+  items.push({ label: 'Neue Notiz im Diagramm', plain: true, action: () => addNote() });
   items.push({ header: 'Datei' });
   items.push({ label: 'Als ZIP herunterladen', plain: true, action: exportZip });
   items.push({ label: 'ZIP- oder .java-Dateien importieren …', plain: true, action: () => $('fileInput').click() });
@@ -1190,7 +1521,7 @@ function saveAsDialog() {
   const form = document.createElement('form'); form.className = 'field';
   form.innerHTML = '<label for="saName">Name der Kopie</label><input id="saName" autocomplete="off">';
   form.querySelector('input').value = uniqueProjectName(S.project.name + ' Kopie');
-  const ok = () => { const v = form.querySelector('input').value.trim(); if (!v) return true; const d = projectData(); loadProject({ name: uniqueProjectName(v), classes: d.classes.map(c => ({ ...c, id: undefined })), files: d.files }); toast(`Kopie „${S.project.name}“ gespeichert und geöffnet.`); };
+  const ok = () => { const v = form.querySelector('input').value.trim(); if (!v) return true; const d = projectData(); loadProject({ name: uniqueProjectName(v), classes: d.classes.map(c => ({ ...c, id: undefined })), files: d.files, pkgs: d.pkgs, notes: d.notes.map(n => ({ ...n, id: undefined })), readme: d.readme, readmePos: d.readmePos }); toast(`Kopie „${S.project.name}“ gespeichert und geöffnet.`); };
   form.addEventListener('submit', (e) => { e.preventDefault(); if (ok() !== true) modals[modals.length - 1].close(); });
   openModal({ title: 'Kopie speichern unter', body: form, actions: [{ label: 'Abbrechen' }, { label: 'Speichern', primary: true, action: ok }] });
 }
@@ -1306,7 +1637,10 @@ function packageBluej(pkg = '') {
   const typeOf = (c) => { const i = S.info[c.id] || {}; return i.kind === 'interface' ? 'InterfaceTarget' : i.kind === 'enum' ? 'EnumTarget' : i.abstract ? 'AbstractTarget' : 'ClassTarget'; };
   const cls = S.project.classes.filter(c => (c.pkg || '') === pkg);
   const subs = allPackages().filter(p => p && parentPkg(p) === pkg);
-  const lines = ['#BlueJ package file', '#Erstellt mit der Java-Werkbank', 'package.editor.height=600', 'package.editor.width=900', 'package.numDependencies=0', `package.numTargets=${cls.length + subs.length}`, 'package.showExtends=true', 'package.showUses=true'];
+  const lines = ['#BlueJ package file', '#Erstellt mit der Java-Werkbank', 'package.editor.height=600', 'package.editor.width=900', 'package.numDependencies=0', `package.numTargets=${cls.length + subs.length}`, 'package.showExtends=true', `package.showUses=${SET.showUses !== false}`];
+  if (!pkg) { const rp = S.project.readmePos || { x: 6, y: 6 }; lines.push('readme.height=58', 'readme.name=@README', 'readme.width=47', `readme.x=${Math.round(rp.x)}`, `readme.y=${Math.round(rp.y)}`); }
+  const notes = (S.project.notes || []).filter(n => (n.pkg || '') === pkg);
+  if (notes.length) lines.push(...WBDiag.notesLines(notes));
   const t = (n, name, type, x, y) => lines.push(`target${n}.height=${BOX_H}`, `target${n}.name=${name}`, ...(type === 'PackageTarget' ? [] : [`target${n}.showInterface=false`]), `target${n}.type=${type}`, `target${n}.width=${BOX_W}`, `target${n}.x=${Math.round(x)}`, `target${n}.y=${Math.round(y)}`);
   cls.forEach((c, i) => t(i + 1, c.name, typeOf(c), c.x, c.y));
   subs.forEach((p, i) => { const pos = pkgPos(p); t(cls.length + i + 1, simplePkg(p), 'PackageTarget', pos.x, pos.y); });
@@ -1322,7 +1656,7 @@ async function exportZip() {
   for (const f of S.project.files || []) { const i = f.data.indexOf(','); folder.file(f.name, f.data.slice(i + 1), { base64: true }); }
   folder.file('package.bluej', packageBluej(''));
   for (const p of allPackages()) folder.file(pdir(p) + 'package.bluej', packageBluej(p));
-  folder.file('README.TXT', `Projekt: ${S.project.name}\nErstellt mit der Java-Werkbank (WebBlueJ).\nDiese ZIP-Datei kann in der Java-Werkbank über „Projekt ▾ → ZIP- oder .java-Dateien importieren“ wieder geöffnet werden.\nDer Ordner lässt sich nach dem Entpacken auch in BlueJ öffnen.\n`);
+  folder.file('README.TXT', (S.project.readme ? S.project.readme.replace(/\s*$/, '\n') : WBDiag.README_TEMPLATE.replace('PROJEKTBEZEICHNUNG:', 'PROJEKTBEZEICHNUNG: ' + S.project.name)).replace(/\r?\n/g, '\r\n'));
   try {
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = dir + '.zip';
@@ -1330,12 +1664,6 @@ async function exportZip() {
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     toast(`„${dir}.zip“ wird heruntergeladen.`);
   } catch (e) { toast('ZIP konnte nicht erstellt werden: ' + e.message, true); }
-}
-function parseBluej(text) {
-  const props = {}; for (const line of text.split(/\r?\n/)) { const m = /^([^#=][^=]*)=(.*)$/.exec(line.trim()); if (m) props[m[1].trim()] = m[2].trim(); }
-  const pos = {};
-  for (const k of Object.keys(props)) { const m = /^target(\d+)\.name$/.exec(k); if (m) { const x = parseInt(props[`target${m[1]}.x`]), y = parseInt(props[`target${m[1]}.y`]); if (!isNaN(x) && !isNaN(y)) pos[props[k]] = { x, y }; } }
-  return pos;
 }
 async function importZip(file) {
   const Z = zipLib(); if (!Z) return;
@@ -1362,8 +1690,17 @@ async function importZip(file) {
   const okPkg = (parts) => parts.every(x => /^[A-Za-z_]\w*$/.test(x));
   const chosen = javas.filter(j => j.name.startsWith(root) && okPkg(pkgOf(j.name)));
   const skipped = javas.length - chosen.length;
-  const posBy = {};   // Paket -> Positionen aus seiner package.bluej
-  for (const b of bluejs) if (b.name.startsWith(root) && okPkg(pkgOf(b.name))) posBy[pkgOf(b.name).join('.')] = parseBluej(await b.async('string'));
+  const posBy = {}, notes = [];   // Paket -> Positionen aus seiner package.bluej; Notizen der Werkbank
+  let readmePos = null;
+  for (const b of bluejs) if (b.name.startsWith(root) && okPkg(pkgOf(b.name))) {
+    const pk = pkgOf(b.name).join('.'), info = WBDiag.parseBluej(await b.async('string'));
+    posBy[pk] = info.pos;
+    for (const n of info.notes) notes.push({ ...n, pkg: pk });
+    if (!pk && info.readme) readmePos = info.readme;
+  }
+  const readmeEntry = entries.find(f => f.name.toLowerCase() === (root + 'readme.txt').toLowerCase());
+  let readme = readmeEntry ? (await readmeEntry.async('string')).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\s+$/, '') : '';
+  if (/^Projekt: .*\nErstellt mit der Java-Werkbank/.test(readme) || readme === WBDiag.README_TEMPLATE.trimEnd()) readme = '';   // alte Vorlage ohne Inhalt
   const classes = [], pkgs = {};
   const count = {};
   for (const j of chosen) {
@@ -1389,7 +1726,7 @@ async function importZip(file) {
   const folderName = root.replace(/\/$/, '').split('/').pop();
   const name = uniqueProjectName(folderName || file.name.replace(/\.zip$/i, ''));
   syncEditor(); save();
-  loadProject({ name, classes, files, pkgs });
+  loadProject({ name, classes, files, pkgs, notes, readme, readmePos });
   toast(`Projekt „${name}“ mit ${classes.length} Klasse${classes.length === 1 ? '' : 'n'}${files.length ? ` und ${files.length} Bild-/Klangdatei${files.length === 1 ? '' : 'en'}` : ''} importiert.` + (Object.keys(pkgs).length || classes.some(c => c.pkg) ? ` Pakete: ${[...new Set(classes.map(c => c.pkg).filter(Boolean))].join(', ')}.` : '') + (skipped ? ` ${skipped} Datei(en) aus anderen Ordnern wurden übersprungen.` : ''));
   if (!S.compiledOnce && classes.length) toast('Hinweis: Das Projekt enthält Fehler oder nicht unterstützte Java-Teile. Klicke auf „Übersetzen“, um sie zu sehen.', true);
 }
@@ -1415,12 +1752,13 @@ $('fileInput').addEventListener('change', async (ev) => {
 function helpDialog() {
   const d = document.createElement('div'); d.className = 'helpgrid';
   d.innerHTML = `<p><b>Klassendiagramm:</b> Klick auf eine Klasse öffnet ihr Menü (Objekte erzeugen, statische Methoden aufrufen). Doppelklick öffnet den Quelltext. Klassen lassen sich verschieben.</p>
+  <p><b>Diagramm-Werkzeuge</b> (oben rechts): <b>Erbt von</b> – Pfeil von der Unterklasse zur Oberklasse ziehen, dann steht <code>extends</code> bzw. <code>implements</code> im Quelltext; ein Klick auf einen Vererbungspfeil entfernt ihn wieder. <b>+ Notiz</b> legt einen Zettel ins Diagramm. <b>Benutzt-Pfeile</b> blendet die gestrichelten „benutzt“-Pfeile aus. <b>− / + </b> zoomt (auch <code>Strg</code> + Mausrad). Der Zettel oben links ist die Projektbeschreibung (README.TXT). Rechtsklick auf eine freie Stelle zeigt weitere Befehle.</p>
   <p><b>Pakete:</b> „Projekt ▾ → Neues Paket …“ legt ein Paket an; es erscheint als Ordner im Diagramm, ein Doppelklick öffnet es. Neue Klassen landen im gerade geöffneten Paket und bekommen die Zeile <code>package …;</code>. Klassen aus anderen Paketen brauchen <code>import paket.Klasse;</code> (oder <code>import paket.*;</code>) und müssen <code>public</code> sein. Oben links zeigt die Leiste, in welchem Paket du bist.</p>
   <p><b>Übersetzen:</b> Nach jeder Änderung neu übersetzen (Knopf oder <code>Strg+S</code> im Editor). Schraffierte Klassen sind noch nicht übersetzt. Fehler werden mit Zeile im Editor markiert.</p>
-  <p><b>Editor:</b> Farbige Bereiche zeigen die Struktur (Klasse grün, Methode gelb, Schleife blau, Verzweigung rosa). Steht der Cursor an einer Klammer, wird die passende Klammer markiert. Über „Bearbeiten ▾“ oder Tastenkürzel: <code>Strg+F</code> Suchen, <code>Strg+H</code> Ersetzen, <code>Strg+G</code> Gehe zu Zeile, <code>Strg+Umschalt+F</code> automatisch einrücken, <code>Strg+#</code> ein-/auskommentieren, <code>Strg</code> + <code>+</code>/<code>−</code> Schriftgröße. Weitere Einstellungen (Beamer-Schrift, dunkles Design) unter ⚙.</p>
+  <p><b>Editor:</b> Farbige Bereiche zeigen die Struktur (Klasse grün, Methode gelb, Schleife blau, Verzweigung rosa). Steht der Cursor an einer Klammer, wird die passende Klammer markiert. Über „Bearbeiten ▾“ oder Tastenkürzel: <code>Strg+F</code> Suchen, <code>Strg+H</code> Ersetzen, <code>Strg+G</code> Gehe zu Zeile, <code>Strg+Umschalt+F</code> automatisch einrücken, <code>Strg+#</code> ein-/auskommentieren, <code>Strg</code> + <code>+</code>/<code>−</code> Schriftgröße, <code>Strg+Leertaste</code> Vervollständigen (z. B. nach <code>konto.</code> die Methoden von <code>konto</code>), <code>Strg+J</code> oder der Umschalter <b>Dokumentation</b> zeigt die Übersicht aus den Javadoc-Kommentaren <code>/** … */</code>. Weitere Einstellungen (Beamer-Schrift, dunkles Design) unter ⚙.</p>
   <p><b>Objektleiste:</b> Erzeugte Objekte erscheinen unten. Klick darauf zeigt die Methoden, „Inspizieren“ zeigt die Attributwerte.</p>
   <p><b>Direkteingabe:</b> Java-Ausdrücke direkt ausprobieren, z. B. <code>konto1.getKontostand()</code> oder <code>int x = 6 * 7;</code>. Objekte der Objektleiste stehen dort mit ihrem Namen zur Verfügung.</p>
-  <p><b>Unterstützt:</b> Klassen, Vererbung, abstrakte Klassen, Interfaces, enums, Arrays, Strings, <code>ArrayList</code>, <code>HashMap</code>, <code>Random</code>, <code>Math</code>, Ausnahmen mit try/catch, switch, Schleifen. Nicht unterstützt: Lambdas, innere Klassen.</p>
+  <p><b>Unterstützt:</b> Klassen, Vererbung, abstrakte Klassen, Interfaces, enums, Arrays, Strings, <code>ArrayList</code>, <code>HashMap</code>, <code>Random</code>, <code>Math</code>, Ausnahmen mit try/catch, switch, Schleifen, innere und anonyme Klassen, Lambdas, Pakete, Swing.</p>
   <p><b>Terminal:</b> Ausgaben von <code>System.out</code> (und <code>System.err</code> in Rot) erscheinen wie in BlueJ in einem eigenen, verschiebbaren Fenster, das von selbst aufgeht. Eingaben für <code>Scanner</code> oder <code>Console.readInt()</code> tippst du direkt im Terminal ein. Über ☰ bzw. „Optionen ▾“: als Fenster oder unten angedockt, bei jedem Methodenaufruf leeren, Methodenaufrufe protokollieren, Inhalt kopieren oder als Textdatei speichern.</p>
   <p><b>Grafik:</b> Mit <code>import ch.aplu.turtle.*;</code> zeichnest du mit <code>Turtle</code> (auch <code>extends Turtle</code>), mit <code>import ch.aplu.util.*;</code> stehen <code>GPanel</code>, <code>Console</code>, <code>InputDialog</code> und <code>MessageDialog</code> bereit. Die Bilder erscheinen in eigenen Fenstern; ⏩ überspringt die Animation. <code>Thread.sleep</code>, <code>delay</code> und Endlos-Animationen laufen live.</p>
   <p><b>Maus und Tastatur:</b> Klicke in ein Grafikfenster, damit es die Tasten bekommt. Abfragen ohne Listener: <code>p.kbhit()</code>, <code>p.getKey()</code>, <code>p.getKeyCode()</code>, <code>p.getKeyCodeWait()</code> (bei Turtles über <code>TurtleFrame</code>). Listener wie in Java: eine Klasse schreibt <code>implements MouseListener</code> (oder <code>KeyListener</code>, <code>MouseMotionListener</code>, <code>MouseHitListener</code>) bzw. <code>extends MouseAdapter</code> und meldet sich mit <code>p.addMouseListener(this)</code> an. <code>Monitor.putSleep()</code> wartet, bis ein Ereignis <code>Monitor.wakeUp()</code> aufruft.</p>
@@ -1482,7 +1820,21 @@ $('btnClearConsole').addEventListener('click', () => { if ($('pad').hidden) cons
 placeTerminal();
 $('tabConsole').addEventListener('click', () => showTab('console', { tab: true }));
 $('tabPad').addEventListener('click', () => showTab('pad'));
-$('diagram').addEventListener('pointerdown', (ev) => { if (ev.target.closest('.cbox')) return; selectClass(null); });
+$('diagram').addEventListener('pointerdown', (ev) => {
+  if (ev.target.closest('.cbox')) return;
+  if (link.active && !ev.target.closest('.diag-tools, .dt-hint')) { if (link.from) setLinkMode(false); return; }
+  selectClass(null);
+});
+$('diagram').addEventListener('pointermove', (ev) => { if (link.active && link.from && !link.dragging) linkMove(ev); });
+$('diagram').addEventListener('contextmenu', (ev) => { if (ev.target.closest('.cbox, .pbox, .dnote, .readme, .diag-tools, .pkgbar, #arrows .hit')) return; ev.preventDefault(); if (link.active) { setLinkMode(false); return; } diagramMenu(ev); });
+$('diagram').addEventListener('wheel', (ev) => { if (!(ev.ctrlKey || ev.metaKey)) return; ev.preventDefault(); zoomStep(ev.deltaY < 0 ? 1 : -1, { x: ev.clientX, y: ev.clientY }); }, { passive: false });
+$('dtInherit').addEventListener('click', () => setLinkMode(!link.active));
+$('dtNote').addEventListener('click', () => addNote());
+$('dtUses').addEventListener('click', toggleUses);
+$('dtZoomIn').addEventListener('click', () => zoomStep(1));
+$('dtZoomOut').addEventListener('click', () => zoomStep(-1));
+$('dtZoom').addEventListener('click', () => setZoom(1));
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && link.active) { ev.stopPropagation(); setLinkMode(false); } }, true);
 window.addEventListener('resize', hideMenu);
 
 // ------------------------------------------------------------ Start
