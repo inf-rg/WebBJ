@@ -4,8 +4,10 @@ Eine Lernumgebung für Java, die komplett im Browser läuft. Keine Installation,
 
 ## Funktionen
 
-- **Klassendiagramm**: Klassen anlegen und verschieben. Pfeile für Vererbung, Interfaces und Benutzung werden automatisch gezeichnet.
+- **Klassendiagramm**: Klassen anlegen und verschieben. Pfeile für Vererbung, Interfaces und Benutzung werden automatisch gezeichnet. Mit „Erbt von“ zieht man einen Vererbungspfeil, der `extends`/`implements` in den Quelltext schreibt (Klick auf den Pfeil entfernt ihn wieder). Notizen und die Projektbeschreibung (README.TXT) liegen als Zettel im Diagramm und wandern mit ins ZIP. Zoom (auch `Strg` + Mausrad), „Benutzt“-Pfeile ein-/ausblenden; nicht übersetzte Klassen sind deutlich schraffiert.
 - **Editor**: Syntaxhervorhebung, farbige Bereiche wie in BlueJ (Klasse, Methode, Schleife, Verzweigung), Markierung der passenden Klammer, Klammern automatisch schließen, Suchen und Ersetzen (`Strg+F`, `Strg+H`), Gehe zu Zeile (`Strg+G`), ganzen Quelltext neu einrücken (`Strg+Umschalt+F`), Ein-/Auskommentieren (`Strg+#`), Übersetzen mit `Strg+S`. Fehler werden mit Zeile und deutschem Hinweis markiert.
+- **Codevervollständigung**: `Strg+Leertaste` bietet nach `konto.` die Methoden und Attribute von `konto` an (auch geerbte, Generics wie `liste.get(0).`, Bibliotheksklassen wie `String`, `Math`, `ArrayList`, `Turtle`), ohne Punkt die Variablen, Methoden und Klassennamen. Die Javadoc-Beschreibung erscheint unter der Liste.
+- **Dokumentationsansicht**: Umschalter „Quelltext / Dokumentation“ (oder `Strg+J`) wie in BlueJ. Aus den Javadoc-Kommentaren entsteht eine Übersicht der öffentlichen Attribute, Konstruktoren und Methoden mit `@param`, `@return`, `@throws`, `@author`, `@version`; fehlende Beschreibungen werden markiert.
 - **Einstellungen** (⚙): Schriftgröße für Editor und Terminal (auch für den Beamer, im Editor mit `Strg` + `+`/`−`), helles oder dunkles Design, Einrückweite, Bereichsfärbung und automatisches Klammerschließen an/aus.
 - **Objekte interaktiv**: Klick auf eine Klasse erzeugt Objekte (`new …`) oder ruft statische Methoden wie `main` auf.
 - **Objektleiste**: Methoden an Objekten aufrufen und Objekte inspizieren.
@@ -50,7 +52,11 @@ Klassen, Vererbung, abstrakte Klassen, Interfaces, `enum`, Arrays, Strings, `Arr
 | `gfx.js` | Grafikfenster: spielt die Zeichenbefehle mit Animation ab und stellt Swing-Fenster dar |
 | `examples.js` | Beispielprojekte |
 | `edtools.js` | Editor-Hilfen: Bereiche, Klammerpaare, automatisches Einrücken, Kommentieren |
+| `doctools.js` | Dokumentationsansicht aus Javadoc-Kommentaren |
+| `completion.js` | Codevervollständigung (`Strg+Leertaste`) |
+| `diagtools.js` | Diagramm-Hilfen: Vererbungspfeil → `extends`/`implements`, Notizen und README in `package.bluej`/ZIP |
 | `tests/regression.js` | Regressionstest für den Interpreter: `node tests/regression.js` (vergleicht mit `tests/erwartet.txt`) |
+| `tests/editor-diagramm.js` | Test für Dokumentation, Vervollständigung und Diagramm-Hilfen: `node tests/editor-diagramm.js` |
 | `tests/ereignisse.js` | Test für Maus-/Tastaturereignisse, Bilder und Töne: `node tests/ereignisse.js` |
 | `lib/jszip.min.js` | [JSZip](https://stuk.github.io/jszip/) 3.10.1 für ZIP-Dateien (MIT-Lizenz) |
 

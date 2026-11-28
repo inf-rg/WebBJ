@@ -4104,7 +4104,7 @@ function quickInfo(code) {
   try { ids = new Set(lex(code).toks.filter(t => t.t === 'id').map(t => t.v)); } catch (e) { ids = new Set((code.match(/\b[A-Z]\w*/g) || [])); }
   try {
     const ds = new Parser(code).parseUnit();
-    if (ds.length) { const d = ds[0]; return { ok: true, pkg: d.pkgName || '', name: d.name, kind: d.kind, abstract: d.mods.has('abstract'), superName: d.superName, interfaces: d.interfaces, ids }; }
+    if (ds.length) { const d = ds[0]; return { ok: true, pkg: d.pkgName || '', name: d.name, kind: d.kind, record: !!d.record, abstract: d.mods.has('abstract'), superName: d.superName, interfaces: d.interfaces, ids }; }
   } catch (e) { }
   const clean = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   const m = /\b(abstract\s+)?(class|interface|enum)\s+([A-Za-z_]\w*)(?:\s*<[^>{]*>)?(?:\s+extends\s+([A-Za-z_]\w*))?(?:\s+implements\s+([\w\s,<>]+?))?\s*\{/.exec(clean);

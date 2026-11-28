@@ -73,6 +73,33 @@ button { cursor: pointer; }
   background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size: 24px 24px; background-position: -1px -1px; }
 .canvas { position: relative; min-width: 100%; min-height: 100%; }
+.zoom-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#arrows .hit { pointer-events: stroke; cursor: pointer; stroke: transparent; stroke-width: 12; }
+#arrows .hit:hover + line, #arrows line.hover { stroke-width: 2.6; }
+#arrows .rubber { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; }
+.diag-tools { position: sticky; left: 0; top: 0; z-index: 4; height: 0; width: 100%; display: flex; align-items: flex-start; justify-content: flex-end; gap: 6px; pointer-events: none; }
+.diag-tools .dt-group { pointer-events: auto; display: flex; gap: 2px; margin-top: 6px; padding: 3px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line); border-radius: 7px; box-shadow: var(--shadow); }
+.diag-tools .dt-group:last-child { margin-right: 8px; }
+.diag-tools .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.diag-tools .btn { white-space: nowrap; }
+@media (max-width: 560px) { .diag-tools { flex-wrap: wrap; gap: 0 6px; } .diag-tools .dt-group:last-child { margin-right: 4px; } .diag-tools .btn.small { padding: 3px 6px; } #dtHint > span { margin-top: 84px; } }
+.diag-tools .dt-zoom { min-width: 5.2ch; justify-content: center; font-variant-numeric: tabular-nums; }
+.pkgbar:not([hidden]) ~ .diag-tools .dt-group { margin-top: 38px; }
+.dt-hint { position: sticky; left: 0; top: 0; z-index: 4; height: 0; display: flex; align-items: flex-start; justify-content: center; pointer-events: none; }
+.dt-hint > span { margin-top: 48px; background: var(--accent); color: var(--accent-ink); border-radius: 6px; padding: 5px 10px; font-size: 13px; box-shadow: var(--shadow); pointer-events: auto; }
+.dt-hint button { margin-left: 8px; border: 0; background: color-mix(in srgb, var(--accent-ink) 22%, transparent); color: inherit; border-radius: 4px; padding: 1px 7px; }
+.diagram.linking .cbox { cursor: crosshair; }
+.cbox.link-src { outline: 2px dashed var(--accent); outline-offset: 3px; }
+.cbox.link-target { outline: 2px solid var(--accent); outline-offset: 3px; }
+.dnote { position: absolute; width: 180px; min-height: 48px; padding: 8px 10px 10px; box-sizing: border-box; background: #fff4b8; color: #3d3510; border: 1px solid #e0cf6a; border-radius: 2px 2px 2px 12px; box-shadow: var(--shadow); font-size: 12.5px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; user-select: none; touch-action: none; cursor: grab; }
+.dnote.empty { color: #8a7d3a; font-style: italic; }
+:root[data-theme="dark"] .dnote { background: #4a4420; color: #f3ebc0; border-color: #7a6d2a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dnote { background: #4a4420; color: #f3ebc0; border-color: #7a6d2a; } }
+.readme { position: absolute; width: 30px; height: 38px; cursor: grab; user-select: none; touch-action: none; }
+.readme svg { display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.25)); }
+.readme:focus-visible, .dnote:focus-visible { outline: 2px solid var(--obj); outline-offset: 2px; }
+textarea.notetext { width: 100%; min-height: 160px; box-sizing: border-box; font-family: var(--ui); font-size: 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 8px; resize: vertical; }
+textarea.notetext.mono { font-family: var(--mono); font-size: 13px; min-height: 300px; white-space: pre; }
 #arrows { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .cbox { position: absolute; width: 156px; min-height: 66px; background: var(--card); border: 1.5px solid var(--head); border-radius: 4px; box-shadow: var(--shadow);
   user-select: none; touch-action: none; cursor: grab; display: flex; flex-direction: column; }
@@ -80,7 +107,9 @@ button { cursor: pointer; }
 .cbox .chead { background: var(--head); color: var(--head-ink); padding: 3px 8px; font-size: 11px; letter-spacing: .04em; min-height: 6px; text-transform: lowercase; }
 .cbox .cname { font-family: var(--mono); font-weight: 600; padding: 10px 8px 12px; text-align: center; word-break: break-word; }
 .cbox.abstract .cname { font-style: italic; }
-.cbox.dirty { background-image: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--head) 16%, transparent) 7px 9px); }
+/* nicht übersetzt: deutlich schraffiert wie in BlueJ */
+.cbox.dirty { background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--head) 34%, transparent) 6px 8.5px); }
+.cbox.dirty .cname { background: color-mix(in srgb, var(--card) 82%, transparent); margin: 6px 10px 8px; padding: 4px 4px 4px; border-radius: 3px; }
 .cbox.has-error { border-color: var(--err); }
 .cbox.has-error .chead { background: var(--err); }
 .cbox.selected { outline: 2px solid var(--obj); outline-offset: 2px; }
@@ -106,6 +135,47 @@ button { cursor: pointer; }
 .ed-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); }
 .ed-title { font-family: var(--mono); font-weight: 600; margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ed-title small { font-family: var(--ui); font-weight: 400; color: var(--muted); margin-left: 6px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; flex: none; }
+.seg button { border: 0; background: var(--card); padding: 3px 9px; font-size: 12.5px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.ed-doc { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.doc-bar { padding: 5px 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-size: 12.5px; color: var(--muted); }
+.doc-bar .chk { display: inline-flex; gap: 6px; align-items: center; }
+.doc-body { flex: 1; overflow: auto; padding: 12px 18px 24px; line-height: 1.5; outline: none; }
+.doc-body h2 { font-size: 19px; margin: 2px 0 6px; }
+.doc-body h3 { font-size: 14.5px; margin: 22px 0 6px; padding: 4px 8px; background: var(--accent-soft); border-radius: 4px; }
+.doc-body h4 { font-size: 14px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+.doc-body p { margin: 4px 0 8px; }
+.doc-body code, .doc-body pre { font-family: var(--mono); font-size: 12.5px; }
+.doc-pkg { color: var(--muted); font-size: 12.5px; }
+.doc-sig { margin: 4px 0 8px; padding: 6px 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; white-space: pre-wrap; }
+.doc-sum { width: 100%; border-collapse: collapse; }
+.doc-sum td { border-top: 1px solid var(--line); padding: 5px 8px; vertical-align: top; }
+.doc-sum td.t { width: 1%; white-space: nowrap; color: var(--muted); }
+.doc-sum a { color: var(--typ); text-decoration: none; } .doc-sum a:hover { text-decoration: underline; }
+.doc-first { color: var(--muted); font-size: 13px; }
+.doc-member { padding: 8px 0 10px; border-top: 1px solid var(--line); }
+.doc-member:target, .doc-member.flash { background: color-mix(in srgb, var(--mark) 40%, transparent); }
+.doc-tags { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 6px 0 0; font-size: 13px; }
+.doc-tags dt { font-weight: 600; grid-column: 1; } .doc-tags dd { margin: 0; grid-column: 2; }
+.doc-miss { color: var(--muted); font-style: italic; }
+.doc-depr { color: var(--err); }
+.doc-err { color: var(--err); }
+.doc-src { border: 1px solid var(--line); background: var(--card); border-radius: 4px; font-size: 11.5px; padding: 0 6px; color: var(--muted); font-weight: 400; }
+.cmpl { position: absolute; z-index: 20; width: min(420px, calc(100% - 16px)); background: var(--card); border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 14px 40px -12px rgba(0,0,0,.45); display: flex; flex-direction: column; font-size: 13px; overflow: hidden; }
+.cmpl-head { padding: 4px 9px; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line); background: var(--panel-2); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmpl-list { list-style: none; margin: 0; padding: 3px; max-height: 210px; overflow: auto; }
+.cmpl-list li { display: flex; align-items: baseline; gap: 7px; padding: 3px 7px; border-radius: 4px; cursor: pointer; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+.cmpl-list li .k { flex: none; width: 15px; text-align: center; font-size: 10.5px; font-weight: 600; border-radius: 3px; color: #fff; background: var(--typ); line-height: 15px; font-family: var(--ui); }
+.cmpl-list li .k.field, .cmpl-list li .k.var { background: var(--num); } .cmpl-list li .k.class { background: var(--head); } .cmpl-list li .k.kw { background: var(--kw); }
+.cmpl-list li .l { overflow: hidden; text-overflow: ellipsis; }
+.cmpl-list li .d { margin-left: auto; color: var(--muted); padding-left: 10px; overflow: hidden; text-overflow: ellipsis; }
+.cmpl-list li.inh .l { opacity: .8; }
+.cmpl-list li[aria-selected="true"] { background: var(--accent-soft); }
+.cmpl-list li.none { color: var(--muted); font-family: var(--ui); cursor: default; }
+.cmpl-doc { border-top: 1px solid var(--line); padding: 6px 9px; font-size: 12.5px; color: var(--muted); max-height: 92px; overflow: auto; white-space: pre-wrap; }
+.cmpl-doc:empty { display: none; }
 .ed-body { position: relative; flex: 1; display: flex; min-height: 0; }
 .gutter { flex: none; width: calc(var(--ed-fs) * 2.4 + 14px); overflow: hidden; background: var(--panel-2); border-right: 1px solid var(--line); color: var(--muted); font-family: var(--mono); font-size: var(--ed-fs); line-height: var(--ed-lh); text-align: right; padding: 8px 8px 8px 0; box-sizing: border-box; user-select: none; }
 .gutter div.err { color: var(--err); font-weight: 600; }
@@ -326,7 +396,21 @@ textarea.export { width: 100%; min-height: 280px; font-family: var(--mono); font
   <main class="work">
     <section class="diagram" id="diagram" aria-label="Klassendiagramm">
       <nav class="pkgbar" id="pkgBar" aria-label="Paket" hidden></nav>
+      <div class="diag-tools" id="diagTools" role="toolbar" aria-label="Diagramm-Werkzeuge">
+        <div class="dt-group">
+          <button class="btn small" id="dtInherit" type="button" aria-pressed="false" title="Vererbungspfeil ziehen: von der Unterklasse zur Oberklasse (setzt extends/implements)"><svg width="18" height="12" aria-hidden="true"><line x1="1" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.4"/><path d="M10,1.5 L17,6 L10,10.5 z" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>Erbt von</button>
+          <button class="btn small" id="dtNote" type="button" title="Notiz ins Diagramm einfügen">+ Notiz</button>
+          <button class="btn small" id="dtUses" type="button" aria-pressed="true" title="„Benutzt“-Pfeile ein- oder ausblenden">Benutzt-Pfeile</button>
+        </div>
+        <div class="dt-group">
+          <button class="btn small" id="dtZoomOut" type="button" aria-label="Verkleinern" title="Verkleinern (Strg+Mausrad)">−</button>
+          <button class="btn small dt-zoom" id="dtZoom" type="button" title="Zoom auf 100 % zurücksetzen">100 %</button>
+          <button class="btn small" id="dtZoomIn" type="button" aria-label="Vergrößern" title="Vergrößern (Strg+Mausrad)">+</button>
+        </div>
+      </div>
+      <div class="dt-hint" id="dtHint" role="status" hidden></div>
       <div class="canvas" id="canvas">
+        <div class="zoom-layer" id="zoomLayer">
         <svg id="arrows" aria-hidden="true">
           <defs>
             <marker id="mInherit" viewBox="0 0 14 14" refX="13" refY="7" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1 L13,7 L1,13 z" style="fill: var(--card); stroke: var(--ink)" stroke-width="1.4"/></marker>
@@ -335,6 +419,7 @@ textarea.export { width: 100%; min-height: 280px; font-family: var(--mono); font
           <g id="arrowLayer"></g>
         </svg>
         <div id="boxes"></div>
+        </div>
       </div>
       <div class="legend" aria-hidden="true">
         <span><svg width="30" height="10"><line x1="0" y1="5" x2="20" y2="5" style="stroke: var(--ink)" stroke-width="1.4"/><path d="M20,1 L28,5 L20,9 z" style="fill: var(--card); stroke: var(--ink)"/></svg>erbt von</span>
@@ -347,6 +432,10 @@ textarea.export { width: 100%; min-height: 280px; font-family: var(--mono); font
     <section class="editor" id="editorPane" hidden aria-label="Quelltext-Editor">
       <div class="ed-head">
         <span class="ed-title" id="edTitle"></span>
+        <div class="seg" role="group" aria-label="Ansicht">
+          <button type="button" id="edModeSrc" aria-pressed="true" title="Quelltext bearbeiten">Quelltext</button>
+          <button type="button" id="edModeDoc" aria-pressed="false" title="Dokumentation aus den Javadoc-Kommentaren (Strg+J)">Dokumentation</button>
+        </div>
         <button class="btn small" id="edMenu" type="button" aria-haspopup="menu">Bearbeiten ▾</button>
         <button class="btn small primary" id="edCompile" type="button">Übersetzen <span class="kbd">Strg+S</span></button>
         <button class="btn small ghost" id="edClose" type="button" aria-label="Editor schließen">✕</button>
@@ -372,7 +461,12 @@ textarea.export { width: 100%; min-height: 280px; font-family: var(--mono); font
         <div class="ed-scroll">
           <pre id="edHl" aria-hidden="true"><div class="ed-deco" id="edDeco"></div><div id="edLines"></div></pre>
           <textarea id="edText" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Java-Quelltext"></textarea>
+          <div class="cmpl" id="cmpl" hidden><div class="cmpl-head" id="cmplHead"></div><ul class="cmpl-list" id="cmplList" role="listbox" aria-label="Vorschläge"></ul><div class="cmpl-doc" id="cmplDoc"></div></div>
         </div>
+      </div>
+      <div class="ed-doc" id="edDoc" hidden>
+        <div class="doc-bar"><label class="chk"><input type="checkbox" id="docAll"> auch private und paketweite Elemente zeigen</label></div>
+        <article class="doc-body" id="docBody" tabindex="0" aria-label="Dokumentation der Klasse"></article>
       </div>
       <div class="ed-status" id="edStatus" role="status"></div>
     </section>
@@ -421,6 +515,9 @@ textarea.export { width: 100%; min-height: 280px; font-family: var(--mono); font
 <script src="gfx.js"></script>
 <script src="examples.js"></script>
 <script src="edtools.js"></script>
+<script src="doctools.js"></script>
+<script src="completion.js"></script>
+<script src="diagtools.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
