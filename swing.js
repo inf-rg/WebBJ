@@ -456,17 +456,26 @@ R.Runtime.extensions.push(function (rt) {
   // (parent, msg, …) oder (msg, …): der Elternteil ist eine Komponente oder null
   const dropParent = (a) => (a.length && (a[0] === null || (a[0] instanceof JObject && a[0].native && a[0].native.kind)) && a.length > 1) ? a.slice(1) : a;
   def('JOptionPane', { pkg: 'javax.swing', sfields: OP, sfieldTypes: intTypes(OP), statics: {
-    showMessageDialog(rt, a) { const b = dropParent(a); const g = gfx(); if (g) g.message(msgText(b[0]), typeof b[1] === 'string' ? b[1] : 'Meldung'); },
+    // im normalen Lauf mit den eigenen Dialogen der Werkbank (asynchron), sonst synchron
+    showMessageDialog(rt, a) {
+      const b = dropParent(a); const g = gfx(); if (!g) return;
+      const t = msgText(b[0]), title = typeof b[1] === 'string' ? b[1] : 'Meldung';
+      const sync = () => { g.message(t, title); };
+      return g.messageAsync ? new R.Suspend(() => rt.whenGfxIdle().then(() => g.messageAsync(t, title)).then(() => undefined), sync) : sync();
+    },
     showInputDialog(rt, a, line) {
       const b = dropParent(a); const g = gfx(); if (!g) return null;
       const title = typeof b[1] === 'string' && b.length > 2 ? b[1] : 'Eingabe';
-      const r = g.input(msgText(b[0]), title);
-      return r === null || r === undefined ? null : String(r);
+      const conv = (r) => r === null || r === undefined ? null : String(r);
+      const sync = () => conv(g.input(msgText(b[0]), title));
+      return g.inputAsync ? new R.Suspend(() => rt.whenGfxIdle().then(() => g.inputAsync(msgText(b[0]), title)).then(conv), sync) : sync();
     },
     showConfirmDialog(rt, a) {
       const b = dropParent(a); const g = gfx(); if (!g) return 0;
       const opt = typeof b[2] === 'number' ? b[2] : 1;
-      if (g.confirm) { const ok = g.confirm(msgText(b[0]), typeof b[1] === 'string' ? b[1] : 'Bitte wählen'); return ok ? 0 : opt === 2 ? 2 : 1; }
+      const t = msgText(b[0]), title = typeof b[1] === 'string' ? b[1] : 'Bitte wählen';
+      if (g.confirmAsync) return new R.Suspend(() => rt.whenGfxIdle().then(() => g.confirmAsync(t, title, opt)).then((r) => r === true ? 0 : r === false ? (opt === 2 ? 2 : 1) : typeof r === 'number' ? r : -1), () => (g.confirm(t, title) ? 0 : opt === 2 ? 2 : 1));
+      if (g.confirm) { const ok = g.confirm(t, title); return ok ? 0 : opt === 2 ? 2 : 1; }
       return 0;
     },
   }, staticRet: { showMessageDialog: VOID, showInputDialog: STRING, showConfirmDialog: INT } });

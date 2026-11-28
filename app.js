@@ -13,6 +13,7 @@ const gfx = window.WBGfx.create({
   echo: (s) => outBuf.push({ s, err: false }),
   note: (s) => outBuf.push({ s, err: false }),
   lastLine: () => { const t = outBuf.filter(o => !o.err).map(o => o.s).join(''); return t.slice(t.lastIndexOf('\n') + 1).trim(); },
+  dialog: (o) => programDialog(o),
 });
 // Während ein Programm läuft, wird die Ausgabe zwischen den Zeitscheiben angezeigt
 let liveOut = null;
@@ -68,6 +69,16 @@ function toast(msg, isErr) {
   const t = document.createElement('div'); t.className = 'toast' + (isErr ? ' err' : ''); t.textContent = msg; t.setAttribute('role', 'status');
   document.body.appendChild(t); setTimeout(() => t.remove(), isErr ? 4200 : 2400);
 }
+// Hinweis mit Knopf (bleibt länger stehen)
+function toastAction(msg, label, action, ms = 9000) {
+  const t = document.createElement('div'); t.className = 'toast sticky'; t.setAttribute('role', 'status');
+  const sp = document.createElement('span'); sp.textContent = msg; t.appendChild(sp);
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'tact'; b.textContent = label;
+  b.addEventListener('click', () => { t.remove(); action(); }); t.appendChild(b);
+  const x = document.createElement('button'); x.type = 'button'; x.className = 'tact'; x.textContent = '✕'; x.setAttribute('aria-label', 'Hinweis schließen');
+  x.addEventListener('click', () => t.remove()); t.appendChild(x);
+  document.body.appendChild(t); setTimeout(() => t.remove(), ms);
+}
 function cleanDoc(doc) {
   if (!doc) return '';
   return doc.replace(/^\/\*\*|\*\/$/g, '').split('\n').map(l => l.replace(/^\s*\*\s?/, '')).join('\n').trim()
@@ -97,7 +108,7 @@ function flushOutput() {
 }
 // Terminal: angedockt (unten im Reiter) oder wie in BlueJ als eigenes, verschiebbares Fenster,
 // das bei einer Ausgabe oder Eingabe von selbst erscheint.
-function termFloating() { return !!SET.termWindow; }
+function termFloating() { return !!SET.termWindow && !isTouch(); }   // im Touch-Modus immer unten angedockt
 function showTab(which, opts = {}) {
   const isPad = which === 'pad';
   if (!isPad && termFloating()) { showTermWindow(); if (!opts.tab) return; }
@@ -277,19 +288,46 @@ function setZoom(z, anchor) {
 function zoomStep(dir, anchor) { const z = zoom(); const i = ZOOMS.findIndex(v => v >= z - 0.001); const cur = i < 0 ? ZOOMS.length - 1 : i; const nx = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS[cur] > z + 0.001 && dir > 0 ? cur : cur + dir))]; setZoom(nx, anchor); }
 function toggleUses() { SET.showUses = SET.showUses === false; try { localStorage.setItem(SETTINGS, JSON.stringify(SET)); } catch (e) { } renderDiagram(); toast(SET.showUses ? '„Benutzt“-Pfeile werden angezeigt.' : '„Benutzt“-Pfeile sind ausgeblendet.'); }
 
+// ---- Finger: langes Tippen statt Rechtsklick, Doppeltipp statt Doppelklick
+// iPadOS löst contextmenu nicht zuverlässig aus, daher eigener Zeitgeber über Pointer-Events.
+function longPress(el, fn) {
+  let t = 0, sx = 0, sy = 0;
+  const clear = () => { clearTimeout(t); t = 0; };
+  el.addEventListener('pointerdown', (ev) => {
+    el._lp = false; if (ev.pointerType === 'mouse' || ev.button) return;
+    sx = ev.clientX; sy = ev.clientY; clear();
+    t = setTimeout(() => { t = 0; el._lp = true; try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { } fn(sx, sy); }, 500);
+  });
+  el.addEventListener('pointermove', (ev) => { if (t && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 10) clear(); });
+  el.addEventListener('pointerup', clear); el.addEventListener('pointercancel', clear);
+  el.addEventListener('click', (ev) => { if (el._lp) { ev.preventDefault(); ev.stopImmediatePropagation(); el._lp = false; } }, true);
+  el.addEventListener('contextmenu', (ev) => { if (el._lp || t) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true);
+}
+let lastTap = { key: null, t: 0 }, lastDbl = 0;
+// true, wenn dieser Tipp der zweite eines Doppeltipps ist (nur Finger/Stift; die Maus hat dblclick)
+function isDoubleTap(ev, key) {
+  if (ev.pointerType === 'mouse') return false;
+  const now = Date.now();
+  if (lastTap.key === key && now - lastTap.t < 380) { lastTap = { key: null, t: 0 }; lastDbl = now; return true; }
+  lastTap = { key, t: now }; return false;
+}
+const nativeDblBlocked = () => Date.now() - lastDbl < 600;   // nach eigenem Doppeltipp das Browser-dblclick überhören
+
 // ---- Verschiebbare Elemente (Notizen, README): Klick, Doppelklick, Ziehen
 function draggable(el, pos, { click, dbl, menu }) {
   let start = null, moved = false;
   el.addEventListener('pointerdown', (ev) => { if (ev.button !== 0 || link.active) return; start = { x: ev.clientX, y: ev.clientY, cx: pos.x, cy: pos.y }; moved = false; el.setPointerCapture(ev.pointerId); });
   el.addEventListener('pointermove', (ev) => {
     if (!start) return; const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
-    if (!moved && Math.hypot(dx, dy) < 5) return;
+    if (!moved && Math.hypot(dx, dy) < dragMin(ev)) return;
+    if (el._lp) return;
     moved = true; hideMenu(); const z = zoom();
     pos.x = Math.max(0, Math.round((start.cx + dx / z) / 4) * 4); pos.y = Math.max(0, Math.round((start.cy + dy / z) / 4) * 4);
     el.style.left = pos.x + 'px'; el.style.top = pos.y + 'px';
   });
-  el.addEventListener('pointerup', (ev) => { if (!start) return; const w = moved; start = null; if (w) { save(); renderDiagram(); return; } if (click) click(ev); });
-  el.addEventListener('dblclick', (ev) => { ev.preventDefault(); hideMenu(); if (dbl) dbl(); });
+  el.addEventListener('pointerup', (ev) => { if (!start) return; const w = moved; start = null; if (el._lp) { el._lp = false; return; } if (w) { save(); renderDiagram(); return; } if (dbl && isDoubleTap(ev, el)) { hideMenu(); dbl(); return; } if (click) click(ev); });
+  el.addEventListener('dblclick', (ev) => { ev.preventDefault(); if (nativeDblBlocked()) return; hideMenu(); if (dbl) dbl(); });
+  if (menu) longPress(el, (x, y) => { start = null; menu(x, y); });
   el.addEventListener('contextmenu', (ev) => { ev.preventDefault(); if (menu) menu(ev.clientX, ev.clientY); });
   el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); if (dbl) dbl(); } else if ((ev.key === ' ' || ev.key === 'ContextMenu') && menu) { ev.preventDefault(); const r = el.getBoundingClientRect(); menu(r.left + 10, r.bottom); } });
 }
@@ -436,7 +474,7 @@ function pkgBox(label, pos, open, isUp, full) {
   el.addEventListener('pointerdown', (ev) => { if (ev.button !== 0) return; start = { x: ev.clientX, y: ev.clientY, cx: pos.x, cy: pos.y }; moved = false; el.setPointerCapture(ev.pointerId); });
   el.addEventListener('pointermove', (ev) => {
     if (!start) return; const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
-    if (!moved && Math.hypot(dx, dy) < 5) return;
+    if (!moved && Math.hypot(dx, dy) < dragMin(ev)) return;
     moved = true; hideMenu();
     const z = zoom();
     pos.x = Math.max(0, Math.round((start.cx + dx / z) / 4) * 4); pos.y = Math.max(0, Math.round((start.cy + dy / z) / 4) * 4);
@@ -444,13 +482,15 @@ function pkgBox(label, pos, open, isUp, full) {
   });
   el.addEventListener('pointerup', (ev) => {
     if (!start) return; const wasMoved = moved; start = null;
+    if (el._lp) { el._lp = false; return; }
     if (wasMoved) { save(); renderDiagram(); return; }
     if (link.active) return;
-    if (isUp) { open(); return; }
+    if (isUp || isDoubleTap(ev, 'pkg:' + (full || '..'))) { hideMenu(); open(); return; }
     showMenu(ev.clientX, ev.clientY, [{ header: 'Paket ' + full }, { label: 'Öffnen', plain: true, action: open }, { label: 'Neue Klasse darin …', plain: true, action: () => { showPackage(full); newClassDialog(); } }, { label: 'Paket entfernen', plain: true, danger: true, action: () => removePackageDialog(full) }]);
   });
-  el.addEventListener('dblclick', (ev) => { ev.preventDefault(); hideMenu(); open(); });
+  el.addEventListener('dblclick', (ev) => { ev.preventDefault(); if (nativeDblBlocked()) return; hideMenu(); open(); });
   el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); open(); } });
+  if (!isUp) longPress(el, (x, y) => { start = null; showMenu(x, y, [{ header: 'Paket ' + full }, { label: 'Öffnen', plain: true, action: open }, { label: 'Paket entfernen', plain: true, danger: true, action: () => removePackageDialog(full) }]); });
   return el;
 }
 function newPackageDialog() {
@@ -537,9 +577,9 @@ function attachBoxEvents(el, c) {
   });
   el.addEventListener('pointermove', (ev) => {
     if (link.active) { if (link.from) linkMove(ev); return; }
-    if (!start) return;
+    if (!start || el._lp) return;
     const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
-    if (!moved && Math.hypot(dx, dy) < 5) return;
+    if (!moved && Math.hypot(dx, dy) < dragMin(ev)) return;
     moved = true; hideMenu();
     const z = zoom();
     c.x = Math.max(0, Math.round((start.cx + dx / z) / 4) * 4); c.y = Math.max(0, Math.round((start.cy + dy / z) / 4) * 4);
@@ -550,11 +590,14 @@ function attachBoxEvents(el, c) {
     if (link.active) { linkUp(ev); return; }
     if (!start) return;
     const wasMoved = moved; start = null;
+    if (el._lp) { el._lp = false; return; }
     if (wasMoved) { save(); renderDiagram(); return; }
+    if (isDoubleTap(ev, c.id)) { hideMenu(); openEditor(c.id); return; }
     selectClass(c.id);
     classMenu(c, ev.clientX, ev.clientY);
   });
-  el.addEventListener('dblclick', (ev) => { ev.preventDefault(); if (link.active) return; hideMenu(); openEditor(c.id); });
+  el.addEventListener('dblclick', (ev) => { ev.preventDefault(); if (link.active || nativeDblBlocked()) return; hideMenu(); openEditor(c.id); });
+  longPress(el, (x, y) => { if (link.active) return; start = null; selectClass(c.id); classMenu(c, x, y); });
   el.addEventListener('contextmenu', (ev) => { ev.preventDefault(); if (link.active) return; selectClass(c.id); classMenu(c, ev.clientX, ev.clientY); });
   el.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') { ev.preventDefault(); openEditor(c.id); }
@@ -610,7 +653,8 @@ function classMenu(c, x, y) {
     items.push({ header: (S.status[c.id] || {}).error ? 'Klasse enthält Fehler' : 'Noch nicht übersetzt' });
     items.push({ label: 'Übersetzen', plain: true, action: () => compileAll() });
   }
-  items.push({ label: 'Bearbeiten', plain: true, action: () => openEditor(c.id) });
+  if (isTouch()) items.unshift({ label: '✎ Bearbeiten (Quelltext)', plain: true, action: () => openEditor(c.id) }, { sep: true });   // Finger: Bearbeiten groß zuerst
+  else items.push({ label: 'Bearbeiten', plain: true, action: () => openEditor(c.id) });
   items.push({ label: 'Dokumentation anzeigen', plain: true, action: () => { openEditor(c.id); setEdMode('doc'); } });
   items.push({ label: 'Erbt von … (Pfeil ziehen)', plain: true, action: () => setLinkMode(true, c) });
   items.push({ label: 'Entfernen', plain: true, danger: true, action: () => confirmModal(`Klasse ${c.name} entfernen?`, 'Der Quelltext wird gelöscht. Objekte auf der Objektleiste werden beim nächsten Übersetzen entfernt.', 'Entfernen', () => removeClass(c.id)) });
@@ -855,6 +899,7 @@ function renderBench() {
     btn.innerHTML = `<b>${esc(b.name)}</b><span>: ${esc(rt.typeNameOf(b.value))}</span>`;
     btn.setAttribute('aria-label', `Objekt ${b.name} vom Typ ${rt.typeNameOf(b.value)}`);
     btn.addEventListener('click', (ev) => { const r = btn.getBoundingClientRect(); objectMenu(b, ev.clientX || r.left, ev.clientY || r.bottom); });
+    longPress(btn, () => { hideMenu(); inspectorModal(rt.inspect(b.value), b.value, `${b.name} : ${rt.typeNameOf(b.value)}`); });
     btn.addEventListener('contextmenu', (ev) => { ev.preventDefault(); objectMenu(b, ev.clientX, ev.clientY); });
     btn.addEventListener('dblclick', (ev) => { ev.preventDefault(); hideMenu(); inspectorModal(rt.inspect(b.value), b.value, `${b.name} : ${rt.typeNameOf(b.value)}`); });
     el.appendChild(btn);
@@ -875,6 +920,7 @@ function compileAll(opts = {}) {
     renderDiagram();
     const first = res.errors[0];
     const c = classById(first.fileId);
+    if (c && WBTouch.hasSmart((c.code.split('\n')[first.line - 1] || ''))) first.message += ' – Tipp: In der Zeile stehen typografische Anführungszeichen oder Striche (z. B. „ “ oder —), wie sie die iPad-Tastatur einsetzt. Java braucht " und \' sowie -- . Abschalten: Einstellungen › Allgemein › Tastatur › „Intelligente Interpunktion“.';
     if (!opts.silent && c) { openEditor(c.id); markErrorLine(first.line, first.message); }
     if (!opts.silent) toast(`Übersetzen fehlgeschlagen${c ? ' in ' + c.name : ''}: Zeile ${first.line}`, true);
     return false;
@@ -888,26 +934,41 @@ function compileAll(opts = {}) {
   return true;
 }
 function markDirty(id) {
+  backup.edits++;
   const st = S.status[id] || (S.status[id] = {});
   if (!st.dirty || st.error) { st.dirty = true; st.error = null; const el = document.querySelector(`.cbox[data-id="${id}"]`); if (el) { el.classList.add('dirty'); el.classList.remove('has-error'); const bd = el.querySelector('.badge'); if (bd) bd.remove(); } }
 }
 
 // ------------------------------------------------------------ Einstellungen
 const SETTINGS = 'javawerkbank.settings.v1';
-const SET_DEFAULT = { fontSize: 13, theme: 'auto', scopes: true, autoClose: true, indent: 4, termWindow: true, termClear: false, termLog: false, diagZoom: 1, showUses: true };
+const SET_DEFAULT = { fontSize: 13, theme: 'auto', scopes: true, autoClose: true, indent: 4, termWindow: true, termClear: false, termLog: false, diagZoom: 1, showUses: true, bedienung: 'auto' };
 const SET = (() => { try { return { ...SET_DEFAULT, ...(JSON.parse(localStorage.getItem(SETTINGS) || 'null') || {}) }; } catch (e) { return { ...SET_DEFAULT }; } })();
 const FONT_SIZES = [11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32];
-const LH = () => Math.round(SET.fontSize * 1.54);
+// ---- Bedienmodus (Stufe F): Maus und Tastatur oder Touch (Tablet)
+const TOUCH = { mode: 'maus', url: WBTouch.urlMode(location.search) };
+const isTouch = () => TOUCH.mode === 'touch';
+const dragMin = (ev) => (ev && ev.pointerType && ev.pointerType !== 'mouse') ? 10 : 5;   // ein Fingertipp ist kein Verschieben
+function touchEnv() {
+  const mm = (q) => { try { return matchMedia(q).matches; } catch (e) { return false; } };
+  return { coarse: mm('(pointer: coarse)'), hoverNone: mm('(hover: none)'), maxTouch: navigator.maxTouchPoints || 0 };
+}
+// Schriftgröße: im Touch-Modus ist die Voreinstellung größer
+const edFs = () => (isTouch() && SET.fontSize === SET_DEFAULT.fontSize) ? 16 : SET.fontSize;
+const LH = () => Math.round(edFs() * 1.54);
 const IND = () => ' '.repeat(SET.indent);
 let charW = 7.8;
 function measureChar() {
   const cv = document.createElement('canvas').getContext('2d');
-  cv.font = `${SET.fontSize}px ${getComputedStyle(document.documentElement).getPropertyValue('--mono') || 'monospace'}`;
+  cv.font = `${edFs()}px ${getComputedStyle(document.documentElement).getPropertyValue('--mono') || 'monospace'}`;
   const w = cv.measureText('M'.repeat(50)).width / 50; if (w > 0) charW = w;
 }
 function applySettings(persist) {
   const r = document.documentElement;
-  r.style.setProperty('--ed-fs', SET.fontSize + 'px'); r.style.setProperty('--ed-lh', LH() + 'px');
+  TOUCH.mode = WBTouch.resolve(SET.bedienung, TOUCH.url, touchEnv());
+  r.dataset.bedienung = TOUCH.mode;
+  r.style.setProperty('--ed-fs', edFs() + 'px'); r.style.setProperty('--ed-lh', LH() + 'px');
+  const mb = document.getElementById('btnMode');
+  if (mb) { mb.textContent = isTouch() ? '✋' : '🖱'; mb.title = `Bedienung: ${isTouch() ? 'Touch (Tablet)' : 'Maus und Tastatur'}${SET.bedienung === 'auto' && !TOUCH.url ? ' – automatisch erkannt' : ''}. Klicken zum Umschalten.`; mb.setAttribute('aria-label', mb.title); }
   if (SET.theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', SET.theme);
   measureChar();
   if (persist) { try { localStorage.setItem(SETTINGS, JSON.stringify(SET)); } catch (e) { } }
@@ -924,14 +985,17 @@ function settingsDialog() {
   const f = document.createElement('form'); f.className = 'settings';
   f.innerHTML = `<label for="stFs">Schriftgröße</label><select id="stFs">${FONT_SIZES.map(n => `<option value="${n}"${n === SET.fontSize ? ' selected' : ''}>${n}${n === 13 ? ' (Standard)' : n >= 20 ? ' (Beamer)' : ''}</option>`).join('')}</select>
   <label for="stTheme">Darstellung</label><select id="stTheme"><option value="auto">wie das System</option><option value="light">hell</option><option value="dark">dunkel</option></select>
+  <label for="stMode">Bedienung</label><select id="stMode"><option value="auto">automatisch (${touchEnv().coarse || touchEnv().maxTouch > 1 ? 'Touch-Gerät erkannt' : 'Maus erkannt'})</option><option value="maus">Maus und Tastatur</option><option value="touch">Touch (Tablet, iPad)</option></select>
   <label for="stInd">Einrückung</label><select id="stInd"><option value="2">2 Leerzeichen</option><option value="4">4 Leerzeichen</option></select>
   <label class="chk"><input type="checkbox" id="stScopes"> Bereiche farbig hinterlegen (Klasse grün, Methode gelb, Schleife blau, Verzweigung rosa)</label>
   <label class="chk"><input type="checkbox" id="stClose"> Klammern automatisch schließen</label>
+  <p class="hint">Touch: größere Knöpfe, Menüs als Auswahlblatt, Sonderzeichen-Leiste über der Bildschirmtastatur, langes Tippen statt Rechtsklick, Steuerkreuz im Grafikfenster. Link für die Klasse: Adresse mit <code>?bedienung=touch</code>.</p>
   <p class="hint">Im Editor ändert <code>Strg</code> + <code>+</code> / <code>−</code> die Schriftgröße. Schriftgröße gilt für Editor und Terminal.</p>`;
   const q = (id) => f.querySelector('#' + id);
-  q('stTheme').value = SET.theme; q('stInd').value = String(SET.indent); q('stScopes').checked = SET.scopes; q('stClose').checked = SET.autoClose;
+  q('stMode').value = SET.bedienung || 'auto'; q('stTheme').value = SET.theme; q('stInd').value = String(SET.indent); q('stScopes').checked = SET.scopes; q('stClose').checked = SET.autoClose;
   f.addEventListener('change', () => {
     SET.fontSize = +q('stFs').value; SET.theme = q('stTheme').value; SET.indent = +q('stInd').value;
+    if ((SET.bedienung || 'auto') !== q('stMode').value) { SET.bedienung = q('stMode').value; TOUCH.url = null; setTimeout(afterModeChange, 0); }
     SET.scopes = q('stScopes').checked; SET.autoClose = q('stClose').checked; applySettings(true);
   });
   f.addEventListener('submit', (e) => e.preventDefault());
@@ -1475,6 +1539,7 @@ function projectMenu() {
   items.push({ label: 'Neue Notiz im Diagramm', plain: true, action: () => addNote() });
   items.push({ header: 'Datei' });
   items.push({ label: 'Als ZIP herunterladen', plain: true, action: exportZip });
+  if (canShareFiles()) items.push({ label: 'Teilen … (AirDrop, Teams, Moodle)', plain: true, action: shareZip });
   items.push({ label: 'ZIP- oder .java-Dateien importieren …', plain: true, action: () => $('fileInput').click() });
   items.push({ label: 'Quelltext anzeigen (kopieren)', plain: true, action: exportDialog });
   items.push({ label: `Bilder und Klänge … ${S.project.files && S.project.files.length ? '(' + S.project.files.length + ')' : ''}`, plain: true, action: assetsDialog });
@@ -1647,8 +1712,24 @@ function packageBluej(pkg = '') {
   return lines.join('\n') + '\n';
 }
 async function exportZip() {
+  const z = await makeZip(); if (!z) return;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(z.blob); a.download = z.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  backup.edits = 0; backup.at = Date.now();
+  toast(`„${z.name}“ wird heruntergeladen.`);
+}
+// Teilen über das Teilen-Menü des Geräts (AirDrop, Teams, Moodle, IServ …)
+function canShareFiles() { try { return !!(navigator.canShare && navigator.share && navigator.canShare({ files: [new File(['x'], 'x.zip', { type: 'application/zip' })] })); } catch (e) { return false; } }
+async function shareZip() {
+  const z = await makeZip(); if (!z) return;
+  const file = new File([z.blob], z.name, { type: 'application/zip' });
+  try { await navigator.share({ files: [file], title: S.project.name, text: `Java-Projekt „${S.project.name}“ (Java-Werkbank, auch in BlueJ zu öffnen)` }); backup.edits = 0; backup.at = Date.now(); }
+  catch (e) { if (e && e.name !== 'AbortError') { toast('Teilen ging nicht – die ZIP-Datei wird stattdessen heruntergeladen.', true); exportZip(); } }
+}
+async function makeZip() {
   syncEditor(); save();
-  const Z = zipLib(); if (!Z) return;
+  const Z = zipLib(); if (!Z) return null;
   const zip = new Z(); const dir = safeFileName(S.project.name);
   const folder = zip.folder(dir);
   const pdir = (p) => p ? p.replace(/\./g, '/') + '/' : '';
@@ -1657,13 +1738,8 @@ async function exportZip() {
   folder.file('package.bluej', packageBluej(''));
   for (const p of allPackages()) folder.file(pdir(p) + 'package.bluej', packageBluej(p));
   folder.file('README.TXT', (S.project.readme ? S.project.readme.replace(/\s*$/, '\n') : WBDiag.README_TEMPLATE.replace('PROJEKTBEZEICHNUNG:', 'PROJEKTBEZEICHNUNG: ' + S.project.name)).replace(/\r?\n/g, '\r\n'));
-  try {
-    const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = dir + '.zip';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast(`„${dir}.zip“ wird heruntergeladen.`);
-  } catch (e) { toast('ZIP konnte nicht erstellt werden: ' + e.message, true); }
+  try { return { blob: await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), name: dir + '.zip' }; }
+  catch (e) { toast('ZIP konnte nicht erstellt werden: ' + e.message, true); return null; }
 }
 async function importZip(file) {
   const Z = zipLib(); if (!Z) return;
@@ -1765,6 +1841,7 @@ function helpDialog() {
   <p><b>Bilder und Klänge:</b> Über „Projekt ▾ → Bilder und Klänge …“ kommen Dateien ins Projekt (auch im ZIP). Dann z. B. <code>p.image("ball.png", x, y)</code>, <code>new Turtle("hase.gif")</code>, <code>t.drawImage("stern.png")</code>, Töne mit <code>t.sound(440, 500)</code> oder <code>SoundPlayer.playSine(440, 500)</code>, Klangdateien mit <code>new SoundPlayer("ton.wav").play()</code>.</p>
   <p><b>Laufende Programme:</b> Dauert ein Aufruf länger, erscheint oben „Programm läuft …“. Die Oberfläche bleibt bedienbar, die Ausgabe erscheint sofort. Mit <b>■ Beenden</b> brichst du das Programm ab, z. B. bei einer Endlosschleife.</p>
   <p><b>Fenster mit Swing:</b> Mit <code>import javax.swing.*;</code> baust du Oberflächen aus <code>JFrame</code>, <code>JButton</code>, <code>JLabel</code>, <code>JTextField</code> und mehr; Knöpfe melden sich über <code>ActionListener</code>. Eigene Zeichnungen entstehen in <code>paintComponent(Graphics g)</code>, <code>repaint()</code> zeichnet neu. Menüs, Auswahllisten, Schieberegler und Maus-/Tastatur-Listener funktionieren wie in Java. Siehe das Beispiel „Fenster mit Swing“.</p>
+  <p><b>iPad und Tablet:</b> Mit dem Finger erkennt die Werkbank den Touch-Modus von selbst (umschalten mit ✋/🖱 oben oder unter ⚙ „Bedienung“, für Links auch <code>?bedienung=touch</code>). Tippen öffnet das Menü, langes Tippen ersetzt den Rechtsklick (auch auf Objekten: Inspektor), Doppeltipp öffnet den Quelltext, zwei Finger zoomen das Diagramm. Über der Bildschirmtastatur liegt eine Leiste mit <code>{ } ( ) ; = "</code> und mehr; typografische Anführungszeichen „…“ werden automatisch zu <code>"</code>. Im Grafikfenster öffnet ✥ ein Steuerkreuz für die Pfeiltasten, ⌨ die Tastatur. Safari löscht Website-Daten nach einiger Zeit: sichere Projekte mit „Projekt ▾ → Teilen …“ oder als ZIP, oder lege die Werkbank mit „Zum Home-Bildschirm“ als App an.</p>
   <p><b>Speichern:</b> Alle Projekte werden automatisch in diesem Browser gespeichert („Projekt ▾ → Meine Projekte“). Zum Sichern, Weitergeben oder für BlueJ: „Projekt ▾ → Als ZIP herunterladen“. ZIP-Dateien (auch BlueJ-Projektordner) öffnest du mit „ZIP- oder .java-Dateien importieren“.</p>`;
   openModal({ title: 'So funktioniert die Java-Werkbank', body: d, wide: true, actions: [{ label: 'Alles klar', primary: true }] });
 }
@@ -1837,7 +1914,164 @@ $('dtZoom').addEventListener('click', () => setZoom(1));
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && link.active) { ev.stopPropagation(); setLinkMode(false); } }, true);
 window.addEventListener('resize', hideMenu);
 
+// ------------------------------------------------------------ Touch-Bedienung (Stufe F)
+function afterModeChange() {
+  applySettings(true); placeTerminal(); renderDiagram(); renderBench(); buildKeys();
+  if (S.editing) renderEditorView();
+  syncViewport();
+}
+$('btnMode').addEventListener('click', () => {
+  SET.bedienung = isTouch() ? 'maus' : 'touch'; TOUCH.url = null; afterModeChange();
+  toast(isTouch() ? 'Touch-Bedienung: große Knöpfe, langes Tippen statt Rechtsklick, Sonderzeichen-Leiste im Editor.' : 'Bedienung mit Maus und Tastatur.');
+});
+for (const q of ['(pointer: coarse)', '(hover: none)']) { try { matchMedia(q).addEventListener('change', () => { if ((SET.bedienung || 'auto') === 'auto' && !TOUCH.url) afterModeChange(); }); } catch (e) { } }
+// Hinweis, wenn die Bedienung nicht zum Modus passt (einmal pro Sitzung)
+const sess = { get: (k) => { try { return sessionStorage.getItem(k); } catch (e) { return '1'; } }, set: (k) => { try { sessionStorage.setItem(k, '1'); } catch (e) { } } };
+document.addEventListener('pointerdown', (ev) => {
+  if (!isTouch() && ev.pointerType === 'touch' && !sess.get('wb.hintTouch')) { sess.set('wb.hintTouch'); setTimeout(() => toastAction('Bedienst du mit dem Finger? Der Tablet-Modus hat größere Knöpfe und eine Sonderzeichen-Leiste.', 'Tablet-Modus', () => { SET.bedienung = 'touch'; TOUCH.url = null; afterModeChange(); }), 300); }
+  else if (isTouch() && ev.pointerType === 'mouse' && !sess.get('wb.hintMouse')) { sess.set('wb.hintMouse'); setTimeout(() => toastAction('Maus erkannt. Zur kompakten Ansicht für Maus und Tastatur wechseln?', 'Maus-Modus', () => { SET.bedienung = 'maus'; TOUCH.url = null; afterModeChange(); }), 300); }
+}, true);
+// Diagramm: langes Tippen auf freie Fläche öffnet das Diagramm-Menü; zwei Finger zoomen
+{
+  const d = $('diagram'); let t = 0, sx = 0, sy = 0;
+  d.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType === 'mouse' || ev.target.closest('.cbox, .pbox, .dnote, .readme, .diag-tools, .pkgbar, .dt-hint, .legend, #arrows .hit')) return;
+    sx = ev.clientX; sy = ev.clientY; clearTimeout(t);
+    t = setTimeout(() => { t = 0; if (!link.active) diagramMenu({ clientX: sx, clientY: sy }); }, 550);
+  });
+  const stop = () => { clearTimeout(t); t = 0; };
+  d.addEventListener('pointermove', (ev) => { if (t && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 10) stop(); });
+  d.addEventListener('pointerup', stop); d.addEventListener('pointercancel', stop);
+  let pinch = null, raf = 0;
+  const dist = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  const mid = (e) => ({ x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 });
+  d.addEventListener('touchstart', (e) => { if (e.touches.length === 2) { stop(); pinch = { d: dist(e), z: zoom() }; } }, { passive: true });
+  d.addEventListener('touchmove', (e) => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    const z = Math.max(0.5, Math.min(2, pinch.z * dist(e) / pinch.d)), m = mid(e);
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; setZoom(Math.round(z * 100) / 100, m); });
+  }, { passive: false });
+  d.addEventListener('touchend', (e) => { if (e.touches.length < 2) pinch = null; });
+}
+// ---- Editor: Sonderzeichen-Leiste über der Bildschirmtastatur
+const KEYS = [
+  ['{'], ['}'], ['('], [')'], ['['], [']'], [';'], ['='], ['"'], ["'"], ['<'], ['>'], ['+'], ['-'], ['*'], ['/'], ['!'], ['&'], ['|'], ['.'], [','], ['%'], ['_'],
+  [null],
+  ['⇥', 'Einrücken', () => keyTo('Tab')], ['⇤', 'Ausrücken', () => keyTo('Tab', { shiftKey: true })], ['←', 'Cursor nach links', () => moveCaret(-1)], ['→', 'Cursor nach rechts', () => moveCaret(1)],
+  ['↶', 'Rückgängig', () => document.execCommand('undo')], ['↷', 'Wiederholen', () => document.execCommand('redo')], ['//', 'Ein-/Auskommentieren', () => toggleComment()],
+  ['Vorschlag', 'Vervollständigen (Strg+Leertaste)', () => openCompletion()], ['Übersetzen', 'Übersetzen', () => compileAll()], ['⌄', 'Tastatur ausblenden', () => edText.blur()],
+];
+function keyTo(key, opts = {}) {
+  const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...opts });
+  edText.dispatchEvent(ev); return ev.defaultPrevented;
+}
+function moveCaret(d) { const p = Math.max(0, Math.min(edText.value.length, edText.selectionStart + d)); edText.setSelectionRange(p, p); renderDeco(); if (cmpl.open) closeCompletion(); }
+function buildKeys() {
+  const bar = $('edKeys');
+  if (!isTouch()) { bar.innerHTML = ''; return; }
+  if (bar.childElementCount) return;
+  for (const [label, title, fn] of KEYS) {
+    if (label === null) { const g = document.createElement('span'); g.className = 'gap'; bar.appendChild(g); continue; }
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = fn ? 'act' : ''; b.setAttribute('aria-label', title || 'Zeichen ' + label);
+    b.addEventListener('pointerdown', (ev) => ev.preventDefault());   // Fokus (und Tastatur) bleibt im Editor
+    b.addEventListener('click', () => {
+      if (edMode !== 'src') return;
+      if (document.activeElement !== edText) edText.focus({ preventScroll: true });
+      if (fn) { fn(); return; }
+      if (!keyTo(label)) insertText(label);   // wie getippt: Klammern schließen, } ausrücken …
+      if (cmpl.open) updateCompletion();
+    });
+    bar.appendChild(b);
+  }
+}
+// „Intelligente Interpunktion“ der iPad-Tastatur zurückverwandeln (nicht in Kommentaren)
+let smartWarned = false;
+function smartNote() { if (smartWarned) return; smartWarned = true; toast('Typografische Anführungszeichen bzw. Striche der Tastatur wurden in " \' -- umgewandelt. Dauerhaft abschalten: Einstellungen › Allgemein › Tastatur › „Intelligente Interpunktion“.'); }
+function inComment(pos) { const a = analyse(); return pos > 0 && a.mask[pos - 1] === 1; }
+edText.addEventListener('beforeinput', (ev) => {
+  if (!ev.data || !/^insert/.test(ev.inputType) || !WBTouch.hasSmart(ev.data) || inComment(edText.selectionStart)) return;
+  ev.preventDefault(); insertText(WBTouch.normalize(ev.data).text); smartNote();
+});
+edText.addEventListener('input', () => {
+  const p = edText.selectionStart; if (p !== edText.selectionEnd || p < 1) return;
+  const ch = edText.value[p - 1];
+  if (!WBTouch.hasSmart(ch) || inComment(p - 1)) return;
+  edText.setSelectionRange(p - 1, p); insertText(WBTouch.normalize(ch).text); smartNote();
+});
+$('padInput').addEventListener('input', (ev) => { const i = ev.target; if (!WBTouch.hasSmart(i.value)) return; const p = i.selectionStart; const n = WBTouch.normalize(i.value).text; const d = n.length - i.value.length; i.value = n; try { i.setSelectionRange(p + d, p + d); } catch (e) { } smartNote(); });
+$('edBack').addEventListener('click', closeEditor);
+// Bildschirmtastatur: Arbeitsfläche auf den sichtbaren Bereich verkleinern (visualViewport), Cursorzeile sichtbar halten
+function syncViewport() {
+  const vv = window.visualViewport; const r = document.documentElement;
+  if (!vv || !isTouch()) { r.style.removeProperty('--vv-h'); r.style.removeProperty('--vv-top'); return; }
+  r.style.setProperty('--vv-h', Math.round(vv.height) + 'px'); r.style.setProperty('--vv-top', Math.round(vv.offsetTop) + 'px');
+  if (document.activeElement === edText) setTimeout(() => scrollToPos(edText.selectionStart), 50);
+  else if (document.activeElement && /^(padInput|termInput)$/.test(document.activeElement.id)) setTimeout(() => document.activeElement.scrollIntoView({ block: 'nearest' }), 50);
+}
+if (window.visualViewport) { visualViewport.addEventListener('resize', syncViewport); visualViewport.addEventListener('scroll', syncViewport); }
+// Fenster (Terminal, Grafik, Swing) dürfen nicht aus dem sichtbaren Bereich geraten
+function keepWindowsVisible() {
+  const vw = window.innerWidth, vh = (window.visualViewport ? visualViewport.height : window.innerHeight);
+  for (const w of document.querySelectorAll('.gfx-win, #termWin')) {
+    if (w.hidden) continue;
+    const l = w.offsetLeft, t = w.offsetTop, ww = w.offsetWidth;
+    const nl = Math.max(4, Math.min(l, vw - Math.min(ww, vw - 8) - 4)), nt = Math.max(4, Math.min(t, vh - 60));
+    if (nl !== l) w.style.left = nl + 'px'; if (nt !== t) w.style.top = nt + 'px';
+  }
+}
+window.addEventListener('resize', keepWindowsVisible);
+window.addEventListener('orientationchange', () => setTimeout(keepWindowsVisible, 300));
+// ---- Eigene Dialoge für Programme (InputDialog, MessageDialog, JOptionPane): groß, auch auf dem iPad
+function programDialog({ kind, text, title, opt }) {
+  return new Promise((resolve) => {
+    let done = false; const fin = (v) => { if (!done) { done = true; resolve(v); } };
+    const wrap = document.createElement('div'); wrap.style.display = 'contents';
+    const p = document.createElement('p'); p.style.margin = '0'; p.style.whiteSpace = 'pre-wrap'; p.textContent = String(text ?? '');
+    wrap.appendChild(p);
+    let inp = null;
+    if (kind === 'input') {
+      const f = document.createElement('form'); f.className = 'field';
+      inp = document.createElement('input'); inp.autocomplete = 'off'; inp.spellcheck = false; inp.setAttribute('autocapitalize', 'off'); inp.setAttribute('autocorrect', 'off'); inp.setAttribute('aria-label', 'Eingabe'); inp.setAttribute('enterkeyhint', 'done');
+      f.appendChild(inp); wrap.appendChild(f);
+      f.addEventListener('submit', (e) => { e.preventDefault(); fin(inp.value); ctl.close(); });
+    }
+    let actions;
+    if (kind === 'input') actions = [{ label: 'Abbrechen', action: () => fin(null) }, { label: 'OK', primary: true, action: () => fin(inp.value) }];
+    else if (kind === 'confirm') actions = opt === 2 ? [{ label: 'Abbrechen', action: () => fin(2) }, { label: 'OK', primary: true, action: () => fin(0) }]
+      : opt === 1 ? [{ label: 'Abbrechen', action: () => fin(2) }, { label: 'Nein', action: () => fin(1) }, { label: 'Ja', primary: true, action: () => fin(0) }]
+      : [{ label: 'Nein', action: () => fin(1) }, { label: 'Ja', primary: true, action: () => fin(0) }];
+    else actions = [{ label: 'OK', primary: true, action: () => fin(true) }];
+    const ctl = openModal({ title: title || (kind === 'input' ? 'Eingabe' : 'Meldung'), body: wrap, actions });
+    const close = ctl.close; ctl.close = () => { fin(kind === 'input' ? null : kind === 'confirm' ? -1 : true); close(); };
+    // Ein beendetes Programm schließt seinen Dialog
+    const iv = setInterval(() => { if (done) { clearInterval(iv); return; } if (!rt.running) { clearInterval(iv); ctl.close(); } }, 400);
+  });
+}
+// ---- Speichern auf Schul-iPads: dauerhaften Speicher anfragen, an ZIP-Sicherung erinnern
+const backup = { edits: 0, at: Date.now(), reminded: 0 };
+function storageHint() {
+  if (!isTouch()) return;
+  let last = 0; try { last = +localStorage.getItem('javawerkbank.storageHint') || 0; } catch (e) { }
+  if (Date.now() - last < 7 * 864e5) return;
+  try { localStorage.setItem('javawerkbank.storageHint', String(Date.now())); } catch (e) { }
+  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  toastAction(standalone ? 'Projekte liegen nur auf diesem iPad. Sichere sie regelmäßig als ZIP (z. B. in der Dateien-App).' : 'Safari löscht gespeicherte Projekte nach 7 Tagen ohne Besuch und auf geteilten iPads beim Abmelden. Sichere dein Projekt als ZIP oder lege die Werkbank auf den Home-Bildschirm (Teilen › Zum Home-Bildschirm).', 'Als ZIP sichern', exportZip, 14000);
+}
+if (navigator.storage && navigator.storage.persist) {
+  navigator.storage.persisted().then((ok) => ok || navigator.storage.persist()).then((ok) => { if (!ok) setTimeout(storageHint, 4000); }).catch(() => { });
+} else setTimeout(storageHint, 4000);
+setInterval(() => {
+  const now = Date.now();
+  if (!isTouch() || backup.edits < 5 || now - backup.at < 20 * 60e3 || now - backup.reminded < 20 * 60e3 || modals.length) return;
+  backup.reminded = now;
+  toastAction('Du arbeitest schon eine Weile. Sichere dein Projekt als ZIP – Browserdaten auf Tablets können verloren gehen.', canShareFiles() ? 'Teilen …' : 'Als ZIP sichern', canShareFiles() ? shareZip : exportZip, 15000);
+}, 60e3);
+// ---- Web-App: offline nutzbar (Service Worker), nur über http(s)
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { }); });
+
 // ------------------------------------------------------------ Start
+buildKeys(); syncViewport();
 let saved = loadSaved();
 { const l = readLib(); if (l.current && l.projects[l.current]) saved = l.projects[l.current]; }
 if (saved && saved.classes.length) loadProject(saved);
