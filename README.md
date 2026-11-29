@@ -16,6 +16,7 @@ Eine Lernumgebung für Java, die komplett im Browser läuft. Keine Installation,
 - **Beispielprojekte**: Bankkonto, Formen (abstrakte Klasse und Interface), Würfelspiel, Turtle-Grafik und ein Malprogramm mit Maus und Tastatur und ein Rechner mit Swing.
 - **Turtle-Grafik und GPanel**: `import ch.aplu.turtle.*;` und `import ch.aplu.util.*;` funktionieren wie mit der Bibliothek `aplu5.jar`, ohne dass eine JAR-Datei nötig ist. `Turtle` (auch als Oberklasse), `GPanel`, `Console`, `InputDialog`, `MessageDialog` sowie `java.awt.Color` und `Font`. Die Zeichnungen erscheinen in verschiebbaren Fenstern mit Animation.
 - **Laufende Programme beenden**: Programme laufen in kleinen Zeitscheiben, die Oberfläche bleibt bedienbar und Ausgaben erscheinen sofort. Während ein Aufruf läuft, zeigt die Kopfzeile „Programm läuft …“ mit dem Knopf **■ Beenden** (z. B. bei Endlosschleifen). `Thread.sleep`, `delay` und Endlos-Animationen laufen live.
+- **Debugger wie in BlueJ**: Klick oder Tipp auf eine Zeilennummer setzt einen Haltepunkt (roter Punkt, wird mit dem Projekt gespeichert und wandert beim Tippen mit). Das Programm hält vor der Zeile an, die Zeile ist im Editor markiert. Das Debugger-Fenster zeigt die Aufrufliste (Klick springt in die jeweilige Methode) und die statischen, Instanz- und lokalen Variablen; Objekte und Arrays lassen sich inspizieren. Knöpfe **Schritt** (F8), **Schritt hinein** (F7), **Fortsetzen** (F9), **Beenden** und **⏸ Anhalten** (z. B. für Endlosschleifen). Im Touch-Modus ist die Zeilennummern-Spalte breiter und die Knöpfe sind groß.
 - **Maus und Tastatur in der Grafik**: `GPanel` und `TurtleFrame` kennen `kbhit()`, `getKey()`, `getKeyCode()` und `getKeyCodeWait()`. Listener wie in Java und APLU: `MouseListener`, `MouseMotionListener`, `KeyListener`, `MouseAdapter`/`KeyAdapter`, `MouseHitListener`, `TurtleHitListener`, `MouseDoubleClickListener`, `ExitListener` (mit `MouseEvent`/`KeyEvent` und den `KeyEvent.VK_…`-Konstanten). `Monitor.putSleep()`/`wakeUp()` lässt das Hauptprogramm auf Ereignisse warten.
 - **Bilder und Klänge**: Dateien kommen über „Projekt ▾ → Bilder und Klänge …“ ins Projekt, werden mitgespeichert und im ZIP exportiert/importiert. `GPanel.image(…)`, `new Turtle("hase.gif")` (Sprite), `drawImage`, `drawBkImage`; Töne mit `Turtle.sound(…)`, `beep()` und `SoundPlayer.playSine(…)`, Klangdateien mit `new SoundPlayer("ton.wav")`.
 - **Fenster mit Swing**: `import javax.swing.*;` mit `JFrame` (auch als Oberklasse), `JPanel`, `JButton`, `JToggleButton`, `JLabel` (auch mit `ImageIcon`), `JTextField`, `JPasswordField`, `JTextArea`, `JScrollPane`, `JCheckBox`, `JRadioButton` mit `ButtonGroup`, `JComboBox`, `JList` mit `DefaultListModel`, `JSlider`, `JProgressBar`, Menüs (`JMenuBar`, `JMenu`, `JMenuItem`, `JCheckBoxMenuItem`, Separatoren, Tastenkürzel-Anzeige), `JOptionPane`, `javax.swing.Timer`. Layouts: `FlowLayout`, `BorderLayout`, `GridLayout` und `setLayout(null)` mit `setBounds`. **Eigenes Zeichnen** mit `paintComponent(Graphics g)` und `repaint()`: `Graphics`/`Graphics2D` (Linien, Rechtecke, Ovale, Bögen, Polygone, Text, Bilder, `BasicStroke`, `translate`/`rotate`/`scale`, `FontMetrics`). Listener: `ActionListener`, `MouseListener`, `MouseMotionListener`, `KeyListener`, `ItemListener`, `ChangeListener`, `ListSelectionListener`, `WindowListener`/`WindowAdapter` (als Klasse, anonyme Klasse oder Lambda). Beispielprojekt „Fenster mit Swing“ (Rechner, Malprogramm, Zähler).
@@ -67,6 +68,7 @@ Der automatische Test `tests/ipad.js` emuliert ein iPad in Chromium. Auf echten 
 - [ ] ZIP-Export, -Import und „Teilen“ mit der Dateien-App (iCloud, OneDrive, Schulserver), AirDrop an die Lehrkraft
 - [ ] „Zum Home-Bildschirm“: Start als Vollbild-App, danach im Flugmodus öffnen (offline)
 - [ ] dunkles Design
+- [ ] Debugger: Haltepunkt per Fingertipp auf die Zeilennummer, Debugger-Fenster verschieben, Schritt/Fortsetzen
 
 ## Aufbau
 
@@ -88,6 +90,8 @@ Der automatische Test `tests/ipad.js` emuliert ein iPad in Chromium. Auf echten 
 | `tests/regression.js` | Regressionstest für den Interpreter: `node tests/regression.js` (vergleicht mit `tests/erwartet.txt`) |
 | `tests/editor-diagramm.js` | Test für Dokumentation, Vervollständigung und Diagramm-Hilfen: `node tests/editor-diagramm.js` |
 | `tests/ereignisse.js` | Test für Maus-/Tastaturereignisse, Bilder und Töne: `node tests/ereignisse.js` |
+| `tests/debugger.js` | Test des Debuggers im Interpreter (Haltepunkte, Schritte, Aufrufliste, Variablen): `node tests/debugger.js` |
+| `tests/debugger-browser.js` | Test des Debuggers in der Oberfläche mit Maus und im emulierten iPad (Playwright): `node tests/debugger-browser.js` |
 | `tests/ipad.js` | Test der Touch-Bedienung im emulierten iPad (Playwright): `node tests/ipad.js` |
 | `lib/jszip.min.js` | [JSZip](https://stuk.github.io/jszip/) 3.10.1 für ZIP-Dateien (MIT-Lizenz) |
 

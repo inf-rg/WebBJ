@@ -21,7 +21,9 @@ const rt = new Runtime({ out: (s, err) => outBuf.push({ s, err }), gfx, onSlice:
   assets: (name) => findAsset(name),
   readLine: () => termAsk(false),
   readKey: () => termAsk(true),
-  onStop: () => { if (termWait) termDone(null); },
+  onStop: () => { if (termWait) termDone(null); debugEnded(); },
+  // Debugger: Programm steht vor einer Zeile (Haltepunkt, Schritt oder „Anhalten“)
+  onDebugPause: (st) => debugPaused(st),
   // Maus-/Tastaturereignis, während kein Programm läuft: als eigener Lauf
   runEvent: (makeGen, label) => {
     setRunning(true);
@@ -46,7 +48,7 @@ S.padEnv = new Env(S.benchEnv);
 let uid = 1; const newId = () => 'c' + Date.now().toString(36) + (uid++);
 
 const LIB = 'javawerkbank.library.v1';
-function projectData() { return { id: S.project.id, name: S.project.name, savedAt: Date.now(), classes: S.project.classes.map(c => ({ id: c.id, name: c.name, pkg: c.pkg || '', code: c.code, x: c.x, y: c.y })), pkgs: { ...(S.project.pkgs || {}) }, files: (S.project.files || []).map(f => ({ ...f })), notes: (S.project.notes || []).map(n => ({ ...n })), readme: S.project.readme || '', readmePos: S.project.readmePos ? { ...S.project.readmePos } : null }; }
+function projectData() { return { id: S.project.id, name: S.project.name, savedAt: Date.now(), classes: S.project.classes.map(c => ({ id: c.id, name: c.name, pkg: c.pkg || '', code: c.code, x: c.x, y: c.y, ...(c.bp && c.bp.length ? { bp: [...c.bp] } : {}) })), pkgs: { ...(S.project.pkgs || {}) }, files: (S.project.files || []).map(f => ({ ...f })), notes: (S.project.notes || []).map(n => ({ ...n })), readme: S.project.readme || '', readmePos: S.project.readmePos ? { ...S.project.readmePos } : null }; }
 function readLib() { try { const l = JSON.parse(localStorage.getItem(LIB) || 'null'); if (l && l.projects) return l; } catch (e) { } return { projects: {} }; }
 function writeLib(l) { try { localStorage.setItem(LIB, JSON.stringify(l)); return true; } catch (e) { return false; } }
 let quotaWarned = false;
@@ -428,7 +430,7 @@ function inheritsFrom(name, target, seen = new Set()) {
 }
 function setClassCode(c, code) {
   if (S.editing === c.id && edMode === 'src') { edText.focus({ preventScroll: true }); const top = edText.scrollTop; edText.setSelectionRange(0, edText.value.length); insertText(code); edText.setSelectionRange(0, 0); edText.scrollTop = top; syncScroll(); syncEditor(); }
-  else { c.code = code; if (S.editing === c.id) edText.value = code; markDirty(c.id); refreshInfo(c); save(); if (S.editing === c.id) renderEditorView(); }
+  else { c.code = code; if (S.editing === c.id) { edText.value = code; edPrev = code; } markDirty(c.id); refreshInfo(c); save(); if (S.editing === c.id) renderEditorView(); }
   renderDiagram();
 }
 function applyInheritance(sub, sup) {
@@ -863,8 +865,9 @@ function setRunning(on) {
   // Anzeige erst nach kurzer Zeit, damit kurze Aufrufe nicht flackern
   if (on) runShowTimer = setTimeout(() => { $('runBar').hidden = false; }, 150);
   else $('runBar').hidden = true;
+  setTimeout(renderDbg, 0);
 }
-function busyNote() { toast('Es läuft noch ein Programm. Beende es zuerst mit „Beenden“.', true); }
+function busyNote() { toast(rt.paused ? 'Das Programm ist im Debugger angehalten. Setze es fort oder beende es zuerst.' : 'Es läuft noch ein Programm. Beende es zuerst mit „Beenden“.', true); }
 // Führt makeGen() unterbrechbar aus; liefert das Ergebnis (wie rt.run) oder null, wenn schon etwas läuft
 async function runProgram(makeGen, opts = {}) {
   if (rt.running) { busyNote(); return null; }
@@ -881,6 +884,215 @@ function stopProgram() {
   rt.stop(); gfx.cancel(); gfx.detach();
 }
 function runUI(fn, ok) { const r = rt.run(fn); flushOutput(); if (!r.ok) showRuntimeError(r); else ok(r.value); }
+
+// ------------------------------------------------------------ Debugger (wie in BlueJ)
+// Haltepunkte: Klick auf die Zeilennummer (c.bp, wird mit dem Projekt gespeichert). Hält das
+// Programm an, steht die nächste Zeile blau markiert im Editor und das Debugger-Fenster zeigt
+// Aufrufliste und Variablen. Der Interpreter-Teil steht in interp.js (setBreakpoints, debugContinue …).
+const DBG = { st: null, frame: 0, fileId: null, line: 0, placed: false, clearTimer: 0, hinted: false };
+function syncBreakpoints() {
+  rt.clearBreakpoints();
+  for (const c of S.project.classes) if (c.bp && c.bp.length) rt.setBreakpoints(c.id, new Set(c.bp));
+}
+// Steht in der Zeile etwas, vor dem das Programm anhalten kann? (keine Leer-, Kommentar- oder Klammerzeile)
+function lineHasCode(c, line) {
+  const st = S.status[c.id] || {};
+  if (S.compiledOnce && !st.dirty && !st.error) { const set = rt.statementLines(c.id); if (set) return set.has(line); }
+  // nicht übersetzt: grob am Text prüfen (keine Leer-, Kommentar- oder Klammerzeile)
+  const a = analyse(); const code = a.text;
+  const from = a.starts[line - 1], to = line < a.starts.length ? a.starts[line] : code.length;
+  if (from === undefined) return false;
+  let t = '';
+  for (let i = from; i < to; i++) if (a.mask[i] !== 1) t += code[i];
+  t = t.trim();
+  return !!t && !/^[{}();\s]*$/.test(t) && !/^(\}\s*)?else\s*\{?$/.test(t) && !/^@\w+/.test(t) && !/^(public|private|protected|static|abstract|class|interface|enum|import|package)\b.*(\{|;)?$/.test(t.replace(/=.*/, '')) ;
+}
+function toggleBreakpoint(line) {
+  const c = classById(S.editing); if (!c || !line) return;
+  const set = new Set(c.bp || []);
+  if (set.has(line)) set.delete(line);
+  else {
+    if (!lineHasCode(c, line)) { toast(`In Zeile ${line} steht keine Anweisung – setze den Haltepunkt in eine Zeile mit Code.`, true); return; }
+    set.add(line);
+    if (!DBG.hinted) { DBG.hinted = true; toast(`Haltepunkt in Zeile ${line}. Das Programm hält an, bevor diese Zeile ausgeführt wird. Noch ein ${isTouch() ? 'Tipp' : 'Klick'} entfernt ihn.`); }
+  }
+  c.bp = [...set].sort((a, b) => a - b);
+  if (!c.bp.length) delete c.bp;
+  rt.setBreakpoints(c.id, set);
+  save(); renderEditor();
+}
+function clearAllBreakpoints() {
+  for (const c of S.project.classes) delete c.bp;
+  rt.clearBreakpoints(); save(); if (S.editing) renderEditor();
+  toast('Alle Haltepunkte entfernt.');
+}
+// Beim Tippen wandern die Haltepunkte mit ihren Zeilen mit (Zeilen einfügen/löschen)
+function shiftBreakpoints(oldT, newT) {
+  const c = classById(S.editing); if (!c || !c.bp || !c.bp.length || oldT === newT) return;
+  const cnt = (t) => { let n = 1; for (let i = 0; i < t.length; i++) if (t.charCodeAt(i) === 10) n++; return n; };
+  const delta = cnt(newT) - cnt(oldT); if (!delta) return;
+  let p = 0; const m = Math.min(oldT.length, newT.length);
+  while (p < m && oldT.charCodeAt(p) === newT.charCodeAt(p)) p++;
+  let ln = 1; for (let i = 0; i < p; i++) if (oldT.charCodeAt(i) === 10) ln++;
+  const atStart = p === 0 || oldT[p - 1] === '\n';
+  const first = atStart ? ln : ln + 1;          // ab dieser Zeile verschiebt sich alles
+  const out = new Set();
+  for (const L of c.bp) {
+    if (L < first) out.add(L);
+    else if (delta > 0) out.add(L + delta);
+    else if (L >= first - delta) out.add(L + delta);   // gelöschte Zeilen verlieren ihren Haltepunkt
+  }
+  c.bp = [...out].sort((a, b) => a - b);
+  if (!c.bp.length) delete c.bp;
+  rt.setBreakpoints(c.id, new Set(c.bp || []));
+}
+$('edGutter').addEventListener('click', (ev) => {
+  const d = ev.target.closest('div[data-l]'); if (!d) return;
+  ev.preventDefault(); toggleBreakpoint(+d.dataset.l);
+});
+function frameLabel(f) {
+  if (f.method === '<clinit>') return f.cls + ' (Klasseninitialisierung)';
+  if (f.method === 'lambda$') return 'Lambda in ' + f.cls;
+  if (f.method === f.cls) return 'new ' + f.cls + '(…)';
+  return f.cls + '.' + f.method + '(…)';
+}
+function debugPaused(st) {
+  clearTimeout(DBG.clearTimer);
+  flushOutput();
+  DBG.st = st; DBG.frame = 0;
+  document.body.classList.add('paused');
+  $('runBar').classList.add('paused'); $('runText').textContent = 'Angehalten';
+  clearTimeout(runShowTimer); $('runBar').hidden = false;
+  showDbgWin();
+  showFrame(0);
+}
+function debugEnded() {
+  clearTimeout(DBG.clearTimer);
+  const had = DBG.st || DBG.fileId;
+  DBG.st = null; DBG.fileId = null; DBG.line = 0;
+  document.body.classList.remove('paused');
+  $('runBar').classList.remove('paused'); $('runText').textContent = 'Programm läuft …';
+  if (had && S.editing) renderEditor();
+  renderDbg();
+}
+function debugGo(mode) {
+  if (!rt.paused) return;
+  DBG.st = null;
+  document.body.classList.remove('paused');
+  $('runBar').classList.remove('paused'); $('runText').textContent = 'Programm läuft …';
+  rt.debugContinue(mode);
+  renderDbg();
+  // Markierung erst entfernen, wenn das Programm nicht gleich wieder anhält (kein Flackern beim Schrittweise-Gehen)
+  clearTimeout(DBG.clearTimer);
+  DBG.clearTimer = setTimeout(() => { if (!DBG.st && DBG.fileId) { DBG.fileId = null; DBG.line = 0; if (S.editing) renderEditor(); } }, 180);
+}
+function debugHalt() {
+  if (!rt.running) return;
+  if (rt.debugHalt()) { $('runText').textContent = 'Wird angehalten …'; showDbgWin(); renderDbg(); }
+}
+// Rahmen der Aufrufliste anzeigen: Variablen und Zeile im Editor
+function showFrame(i) {
+  const st = DBG.st; if (!st) return;
+  DBG.frame = i;
+  const f = st.frames[i];
+  const c = f && f.fileId && classById(f.fileId);
+  if (c) {
+    DBG.fileId = c.id; DBG.line = f.line;
+    if (S.editing !== c.id || $('editorPane').hidden) openEditor(c.id, { noFocus: true });
+    if (edMode !== 'src') { edMode = 'src'; renderEditorView(); }
+    renderEditor(); scrollToLine(f.line);
+    setStatus(`Angehalten: Zeile ${f.line} ist als Nächstes dran.`, '');
+  }
+  renderDbg();
+}
+function showDbgWin() {
+  const w = $('dbgWin');
+  if (!w.hidden) return;
+  w.hidden = false;
+  if (!DBG.placed) {
+    DBG.placed = true;
+    // Maus: über dem Klassendiagramm (der Editor rechts bleibt frei); Touch: Editor füllt den Bildschirm → untere Hälfte
+    const r = w.getBoundingClientRect(), d = $('diagram').getBoundingClientRect();
+    const vh = window.innerHeight;
+    if (isTouch()) { w.style.left = Math.max(12, (window.innerWidth - r.width) / 2) + 'px'; w.style.top = Math.max(60, vh - r.height - 90) + 'px'; }
+    else { w.style.left = Math.max(12, Math.min(d.left + 16, window.innerWidth - r.width - 12)) + 'px'; w.style.top = Math.max(60, Math.min(d.top + 56, vh - r.height - 12)) + 'px'; }
+  }
+  renderDbg();
+}
+function valueCell(td, v, name) {
+  if (rt.isRef(v)) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'refbtn';
+    b.textContent = '→ ' + (v instanceof JArray ? rt.typeNameOf(v) + ' [' + v.data.length + ']' : rt.typeNameOf(v) + (v.enumName !== undefined ? '.' + v.enumName : ''));
+    b.title = 'Inspizieren';
+    b.addEventListener('click', () => inspectorModal(rt.inspect(v), v, `${name} : ${rt.typeNameOf(v)}`));
+    td.appendChild(b);
+  } else td.textContent = v === undefined ? '' : rt.displayValue(v);
+}
+function varTable(rows, empty) {
+  if (!rows.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = empty; return p; }
+  const tbl = document.createElement('table'); tbl.className = 'insp';
+  for (const r of rows) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="ty">${esc(r.type || '')}</td><td class="nm">${esc(r.name)}</td><td class="v"></td>`;
+    valueCell(tr.lastChild, r.value, r.name);
+    tbl.appendChild(tr);
+  }
+  return tbl;
+}
+function renderDbg() {
+  const w = $('dbgWin'); if (w.hidden) return;
+  const st = DBG.st, running = rt.running;
+  $('dbgHalt').disabled = !running || !!st;
+  for (const id of ['dbgStep', 'dbgInto', 'dbgCont']) $(id).disabled = !st;
+  $('dbgStop').disabled = !running;
+  const stat = $('dbgStatus');
+  stat.classList.toggle('paused', !!st);
+  const fr = $('dbgFrames'), vars = $('dbgVars');
+  fr.innerHTML = ''; vars.innerHTML = '';
+  if (!st) {
+    stat.textContent = running ? 'Programm läuft …' : 'Kein Programm läuft. Setze einen Haltepunkt mit einem ' + (isTouch() ? 'Tipp' : 'Klick') + ' auf eine Zeilennummer im Editor und starte dann eine Methode.';
+    return;
+  }
+  const f = st.frames[DBG.frame] || st.frames[0];
+  stat.textContent = f ? `Angehalten in ${frameLabel(f)}, vor Zeile ${f.line}` : 'Angehalten';
+  st.frames.forEach((x, i) => {
+    const li = document.createElement('li'); const b = document.createElement('button'); b.type = 'button';
+    b.innerHTML = `${esc(frameLabel(x))}<small>Zeile ${x.line}</small>`;
+    if (i === DBG.frame) b.setAttribute('aria-current', 'true');
+    b.addEventListener('click', () => showFrame(i));
+    li.appendChild(b); fr.appendChild(li);
+  });
+  if (!f) return;
+  let v; try { v = rt.debugVars(f.index); } catch (e) { v = { locals: [], selfRows: [], statics: [], self: null, cls: f.cls }; }
+  const h = (t) => { const e = document.createElement('h3'); e.textContent = t; vars.appendChild(e); return e; };
+  h('Statische Variablen' + (v.cls ? ' (' + v.cls + ')' : ''));
+  vars.appendChild(varTable(v.statics, 'keine'));
+  const hi = h('Instanzvariablen');
+  if (v.self) { const b = document.createElement('button'); b.type = 'button'; b.className = 'refbtn'; b.textContent = 'this : ' + rt.typeNameOf(v.self); b.title = 'Objekt inspizieren'; b.addEventListener('click', () => inspectorModal(rt.inspect(v.self), v.self, 'this : ' + rt.typeNameOf(v.self))); hi.appendChild(b); }
+  vars.appendChild(varTable(v.selfRows, v.self ? 'keine Attribute' : 'keine (statische Methode)'));
+  h('Lokale Variablen');
+  vars.appendChild(varTable(v.locals, 'keine'));
+}
+{ // Debugger-Fenster verschieben und bedienen
+  const el = $('dbgWin'), hd = $('dbgHead');
+  let sx = 0, sy = 0, ox = 0, oy = 0, on = false;
+  hd.addEventListener('pointerdown', (ev) => { if (ev.target.closest('button')) return; on = true; sx = ev.clientX; sy = ev.clientY; ox = el.offsetLeft; oy = el.offsetTop; hd.setPointerCapture(ev.pointerId); ev.preventDefault(); });
+  hd.addEventListener('pointermove', (ev) => { if (!on) return; el.style.left = Math.min(window.innerWidth - 60, Math.max(-el.offsetWidth + 80, ox + ev.clientX - sx)) + 'px'; el.style.top = Math.min(window.innerHeight - 40, Math.max(0, oy + ev.clientY - sy)) + 'px'; });
+  const end = () => { on = false; }; hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end);
+  $('dbgClose').addEventListener('click', () => { el.hidden = true; });
+  $('dbgHalt').addEventListener('click', debugHalt);
+  $('btnHalt').addEventListener('click', debugHalt);
+  $('dbgStep').addEventListener('click', () => debugGo('over'));
+  $('dbgInto').addEventListener('click', () => debugGo('into'));
+  $('dbgCont').addEventListener('click', () => debugGo('run'));
+  $('dbgStop').addEventListener('click', stopProgram);
+  // Tasten wie in vielen Entwicklungsumgebungen: F7 Schritt hinein, F8 Schritt, F9 Fortsetzen
+  document.addEventListener('keydown', (ev) => {
+    if (!rt.paused || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const mode = { F7: 'into', F8: 'over', F9: 'run' }[ev.key];
+    if (mode) { ev.preventDefault(); debugGo(mode); }
+  });
+}
 
 // ------------------------------------------------------------ Objektleiste
 function addBench(name, value) {
@@ -1005,6 +1217,7 @@ function settingsDialog() {
 // ------------------------------------------------------------ Editor
 const edText = $('edText'), edHl = $('edHl'), edGutter = $('edGutter'), edLines = $('edLines'), edDeco = $('edDeco');
 let errLine = 0;
+let edPrev = '';   // Text vor der letzten Eingabe (Haltepunkte wandern mit)
 const KWS = new Set('abstract assert break case catch class continue default do else enum extends final finally for if implements import instanceof interface native new package private protected public return static super switch synchronized this throw throws transient try volatile while var yield record'.split(' '));
 const LITS = new Set(['true', 'false', 'null']);
 const PRIMS = new Set(['int', 'double', 'boolean', 'char', 'long', 'float', 'short', 'byte', 'void']);
@@ -1062,8 +1275,10 @@ function renderDeco() {
 }
 function renderEditor() {
   const lines = highlight(edText.value);
-  edLines.innerHTML = lines.map((l, i) => `<div class="l${i + 1 === errLine ? ' err' : ''}">${l || '​'}</div>`).join('') + '<div class="l">​</div>';
-  let g = ''; for (let i = 1; i <= lines.length; i++) g += `<div${i === errLine ? ' class="err"' : ''}>${i}</div>`;
+  const c = classById(S.editing), bps = new Set((c && c.bp) || []);
+  const dl = DBG.fileId && DBG.fileId === S.editing ? DBG.line : 0;
+  edLines.innerHTML = lines.map((l, i) => `<div class="l${i + 1 === dl ? ' dbg' : i + 1 === errLine ? ' err' : ''}">${l || '​'}</div>`).join('') + '<div class="l">​</div>';
+  let g = ''; for (let i = 1; i <= lines.length; i++) { const k = (i === errLine ? ' err' : '') + (bps.has(i) ? ' bp' : '') + (i === dl ? ' cur' : ''); g += `<div data-l="${i}"${k ? ` class="${k.trim()}"` : ''}>${i}</div>`; }
   edGutter.innerHTML = g + '<div>&nbsp;</div>';
   if (find.open) computeMatches(false);
   renderDeco();
@@ -1074,7 +1289,7 @@ function setStatus(text, kind, lineBtn) {
   const s = $('edStatus'); s.className = 'ed-status' + (kind ? ' ' + kind : ''); s.textContent = text;
   if (lineBtn) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small'; b.textContent = 'Zur Zeile ' + lineBtn; b.addEventListener('click', () => gotoLine(lineBtn)); s.appendChild(b); }
 }
-function openEditor(id) {
+function openEditor(id, opts = {}) {
   syncEditor();
   const c = classById(id); if (!c) return;
   if ((c.pkg || '') !== S.curPkg) { S.curPkg = c.pkg || ''; renderDiagram(); }
@@ -1088,7 +1303,8 @@ function openEditor(id) {
   closeCompletion();
   renderEditorView();
   selectClass(id);
-  if (edMode === 'src') setTimeout(() => { edText.focus({ preventScroll: true }); if (errLine) gotoLine(errLine); }, 0);
+  edPrev = edText.value;
+  if (edMode === 'src' && !opts.noFocus) setTimeout(() => { edText.focus({ preventScroll: true }); if (errLine) gotoLine(errLine); }, 0);
   renderArrows();
 }
 // ---- Ansicht Quelltext / Dokumentation (wie der Umschalter im BlueJ-Editor)
@@ -1164,6 +1380,7 @@ function gotoLineDialog() {
 }
 let edTimer = null;
 edText.addEventListener('input', () => {
+  shiftBreakpoints(edPrev, edText.value); edPrev = edText.value;
   if (errLine) { errLine = 0; }
   if (cmpl.open) setTimeout(updateCompletion, 0);
   renderEditor();
@@ -1279,11 +1496,17 @@ $('edMenu').addEventListener('click', () => {
     { label: 'Automatisch einrücken   Strg+Umschalt+F', plain: true, action: autoIndent },
     { label: 'Ein-/Auskommentieren   Strg+#', plain: true, action: toggleComment },
     { sep: true },
+    { label: `Haltepunkt in Zeile ${curLine()} ${(classById(S.editing) || {}).bp && classById(S.editing).bp.includes(curLine()) ? 'entfernen' : 'setzen'}`, plain: true, action: () => toggleBreakpoint(curLine()) },
+    { label: 'Alle Haltepunkte entfernen', plain: true, action: clearAllBreakpoints },
+    { label: 'Debugger anzeigen', plain: true, action: showDbgWin },
+    { sep: true },
     { label: 'Schrift größer   Strg++', plain: true, action: () => changeFontSize(1) },
     { label: 'Schrift kleiner   Strg+−', plain: true, action: () => changeFontSize(-1) },
     { label: (SET.scopes ? 'Bereichsfärbung ausschalten' : 'Bereichsfärbung einschalten'), plain: true, action: () => { SET.scopes = !SET.scopes; applySettings(true); } },
   ]);
 });
+
+function curLine() { const v = edText.value, p = edText.selectionStart; let n = 1; for (let i = 0; i < p; i++) if (v.charCodeAt(i) === 10) n++; return n; }
 
 // ------------------------------------------------------------ Codevervollständigung (Strg+Leertaste)
 const cmpl = { open: false, items: [], sel: 0, from: 0, res: null };
@@ -1504,6 +1727,7 @@ function newClassDialog() {
 function removeClass(id) {
   if (S.editing === id) { S.editing = null; $('editorPane').hidden = true; }
   S.project.classes = S.project.classes.filter(c => c.id !== id);
+  rt.setBreakpoints(id, null);
   delete S.status[id]; delete S.info[id];
   for (const c of S.project.classes) S.status[c.id] = { ...(S.status[c.id] || {}), dirty: true };
   S.compiledOnce = false;
@@ -1512,11 +1736,12 @@ function removeClass(id) {
 
 // ------------------------------------------------------------ Projekte
 function loadProject(p, { benchFrom } = {}) {
-  S.project = { id: p.id || ('p' + newId()), name: p.name, classes: p.classes.map(c => ({ id: c.id || newId(), name: c.name, pkg: c.pkg ?? (quickInfo(c.code).pkg || ''), code: c.code, x: c.x ?? 40, y: c.y ?? 40 })), pkgs: { ...(p.pkgs || {}) }, files: (p.files || []).map(f => ({ ...f })), notes: (p.notes || []).map(n => ({ id: n.id || newId(), pkg: n.pkg || '', x: n.x ?? 40, y: n.y ?? 40, w: n.w || 180, text: n.text || '' })), readme: p.readme || '', readmePos: p.readmePos || null };
+  S.project = { id: p.id || ('p' + newId()), name: p.name, classes: p.classes.map(c => ({ id: c.id || newId(), name: c.name, pkg: c.pkg ?? (quickInfo(c.code).pkg || ''), code: c.code, x: c.x ?? 40, y: c.y ?? 40, ...(Array.isArray(c.bp) && c.bp.length ? { bp: c.bp.filter(n => n > 0) } : {}) })), pkgs: { ...(p.pkgs || {}) }, files: (p.files || []).map(f => ({ ...f })), notes: (p.notes || []).map(n => ({ id: n.id || newId(), pkg: n.pkg || '', x: n.x ?? 40, y: n.y ?? 40, w: n.w || 180, text: n.text || '' })), readme: p.readme || '', readmePos: p.readmePos || null };
   S.curPkg = '';
   preloadAssets();
   S.status = {}; S.info = {}; S.editing = null; $('editorPane').hidden = true;
   for (const c of S.project.classes) { refreshInfo(c); S.status[c.id] = { dirty: true }; }
+  syncBreakpoints();
   clearBench();
   $('projName').textContent = '· ' + p.name;
   save();
@@ -1840,6 +2065,7 @@ function helpDialog() {
   <p><b>Maus und Tastatur:</b> Klicke in ein Grafikfenster, damit es die Tasten bekommt. Abfragen ohne Listener: <code>p.kbhit()</code>, <code>p.getKey()</code>, <code>p.getKeyCode()</code>, <code>p.getKeyCodeWait()</code> (bei Turtles über <code>TurtleFrame</code>). Listener wie in Java: eine Klasse schreibt <code>implements MouseListener</code> (oder <code>KeyListener</code>, <code>MouseMotionListener</code>, <code>MouseHitListener</code>) bzw. <code>extends MouseAdapter</code> und meldet sich mit <code>p.addMouseListener(this)</code> an. <code>Monitor.putSleep()</code> wartet, bis ein Ereignis <code>Monitor.wakeUp()</code> aufruft.</p>
   <p><b>Bilder und Klänge:</b> Über „Projekt ▾ → Bilder und Klänge …“ kommen Dateien ins Projekt (auch im ZIP). Dann z. B. <code>p.image("ball.png", x, y)</code>, <code>new Turtle("hase.gif")</code>, <code>t.drawImage("stern.png")</code>, Töne mit <code>t.sound(440, 500)</code> oder <code>SoundPlayer.playSine(440, 500)</code>, Klangdateien mit <code>new SoundPlayer("ton.wav").play()</code>.</p>
   <p><b>Laufende Programme:</b> Dauert ein Aufruf länger, erscheint oben „Programm läuft …“. Die Oberfläche bleibt bedienbar, die Ausgabe erscheint sofort. Mit <b>■ Beenden</b> brichst du das Programm ab, z. B. bei einer Endlosschleife.</p>
+  <p><b>Debugger:</b> Ein Klick (auf dem iPad ein Tipp) auf eine Zeilennummer im Editor setzt einen <b>Haltepunkt</b> (roter Punkt), ein zweiter entfernt ihn. Erreicht das Programm diese Zeile, hält es <i>vor</i> ihr an: Die Zeile ist blau markiert und das Debugger-Fenster zeigt die <b>Aufrufliste</b> sowie statische, Instanz- und lokale Variablen (Objekte per Klick inspizieren). <b>Schritt</b> führt die Zeile aus (Methodenaufrufe am Stück), <b>Schritt hinein</b> geht in aufgerufene Methoden, <b>Fortsetzen</b> läuft bis zum nächsten Haltepunkt, <b>Beenden</b> bricht ab. Tasten: F8, F7, F9. <b>⏸ Anhalten</b> stoppt ein laufendes Programm, z. B. in einer Endlosschleife. Haltepunkte werden mit dem Projekt gespeichert und wandern beim Tippen mit ihrer Zeile mit.</p>
   <p><b>Fenster mit Swing:</b> Mit <code>import javax.swing.*;</code> baust du Oberflächen aus <code>JFrame</code>, <code>JButton</code>, <code>JLabel</code>, <code>JTextField</code> und mehr; Knöpfe melden sich über <code>ActionListener</code>. Eigene Zeichnungen entstehen in <code>paintComponent(Graphics g)</code>, <code>repaint()</code> zeichnet neu. Menüs, Auswahllisten, Schieberegler und Maus-/Tastatur-Listener funktionieren wie in Java. Siehe das Beispiel „Fenster mit Swing“.</p>
   <p><b>iPad und Tablet:</b> Mit dem Finger erkennt die Werkbank den Touch-Modus von selbst (umschalten mit ✋/🖱 oben oder unter ⚙ „Bedienung“, für Links auch <code>?bedienung=touch</code>). Tippen öffnet das Menü, langes Tippen ersetzt den Rechtsklick (auch auf Objekten: Inspektor), Doppeltipp öffnet den Quelltext, zwei Finger zoomen das Diagramm. Über der Bildschirmtastatur liegt eine Leiste mit <code>{ } ( ) ; = "</code> und mehr; typografische Anführungszeichen „…“ werden automatisch zu <code>"</code>. Im Grafikfenster öffnet ✥ ein Steuerkreuz für die Pfeiltasten, ⌨ die Tastatur. Safari löscht Website-Daten nach einiger Zeit: sichere Projekte mit „Projekt ▾ → Teilen …“ oder als ZIP, oder lege die Werkbank mit „Zum Home-Bildschirm“ als App an.</p>
   <p><b>Speichern:</b> Alle Projekte werden automatisch in diesem Browser gespeichert („Projekt ▾ → Meine Projekte“). Zum Sichern, Weitergeben oder für BlueJ: „Projekt ▾ → Als ZIP herunterladen“. ZIP-Dateien (auch BlueJ-Projektordner) öffnest du mit „ZIP- oder .java-Dateien importieren“.</p>`;

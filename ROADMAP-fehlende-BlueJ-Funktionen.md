@@ -1,19 +1,19 @@
 # Java-Werkbank: Was im Vergleich zu BlueJ noch fehlt
 
-Stand: 29.11.2026, nach den Pull Requests #9 (Stufe B) und #10 (Stufe F) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
+Stand: 29.11.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F) und dem Debugger (Punkt 3) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
 
 **Aufwand:** S = eine kurze Sitzung · M = ein bis zwei Sitzungen · L = mehrere Sitzungen · XL = größeres Vorhaben über viele Sitzungen.
 **Nutzen:** ★★★ fast jede Unterrichtsstunde · ★★ regelmäßig · ★ gelegentlich / Oberstufe.
 
 ## Was schon gut abgedeckt ist
 
-Klassendiagramm mit automatischen Pfeilen, Editor mit Zeilennummern, Hervorhebung, Einrücken und deutschen Fehlermeldungen, Objektleiste (Methoden aufrufen, auch geerbte, Inspizieren, Klassenvariablen), Direkteingabe (Codepad) mit Verlauf, Ergebnis auf die Objektleiste legen, Generics-Syntax, `enum`, Ausnahmen, `printf`/`String.format`, `ArrayList`/`HashMap`/`HashSet`/`TreeMap`/`LinkedList`, Speichern im Browser, ZIP-Austausch mit echtem BlueJ, APLU-Turtle/GPanel mit Maus, Tastatur, Bildern und Klängen, Terminalfenster, innere/anonyme Klassen und Lambdas, Pakete, Swing, Editor mit Bereichsfärbung, Dokumentationsansicht und Codevervollständigung, Bedienung auf Schüler-iPads und Web-App für den Home-Bildschirm.
+Klassendiagramm mit automatischen Pfeilen, Editor mit Zeilennummern, Hervorhebung, Einrücken und deutschen Fehlermeldungen, Objektleiste (Methoden aufrufen, auch geerbte, Inspizieren, Klassenvariablen), Direkteingabe (Codepad) mit Verlauf, Ergebnis auf die Objektleiste legen, Generics-Syntax, `enum`, Ausnahmen, `printf`/`String.format`, `ArrayList`/`HashMap`/`HashSet`/`TreeMap`/`LinkedList`, Speichern im Browser, ZIP-Austausch mit echtem BlueJ, APLU-Turtle/GPanel mit Maus, Tastatur, Bildern und Klängen, Terminalfenster, innere/anonyme Klassen und Lambdas, Pakete, Swing, Editor mit Bereichsfärbung, Dokumentationsansicht und Codevervollständigung, Bedienung auf Schüler-iPads und Web-App für den Home-Bildschirm, Debugger mit Haltepunkten, Schritten, Aufrufliste und Variablen.
 
-**Noch offen in Kürze:** 2.3 Zurücksetzen, 3 Debugger, 7 JUnit, Stufe E (25–27), Stufe G (37–44) und einige Restpunkte aus Stufe F.
+**Noch offen in Kürze:** 2.3 Zurücksetzen, 7 JUnit, Stufe E (25–27), Stufe G (37–44) und einige Restpunkte aus Stufe F.
 
 ## Der wichtigste Umbau vorab
 
-Erledigt (Punkt 1, siehe unten): Der Interpreter kann jetzt **pausieren und weiterlaufen**. Darauf bauen Debugger, Terminal-Eingabe sowie Maus- und Tastaturereignisse auf.
+Erledigt (Punkt 1, siehe unten): Der Interpreter kann jetzt **pausieren und weiterlaufen**. Darauf bauen Debugger (Punkt 3, erledigt), Terminal-Eingabe sowie Maus- und Tastaturereignisse auf.
 
 ---
 
@@ -24,13 +24,7 @@ Erledigt (Punkt 1, siehe unten): Der Interpreter kann jetzt **pausieren und weit
    2. ~~Knopf „Beenden“ statt Abbruch nach 20 Mio. Schritten.~~ (mit Punkt 1 erledigt)
    3. „Zurücksetzen“: Objektleiste leeren, statische Variablen neu initialisieren.
 
-3. **Debugger** (L, ★★★) – im Unterricht eines der wichtigsten BlueJ-Werkzeuge
-   1. Haltepunkte per Klick auf die Zeilennummer setzen/entfernen (rote Markierung, mit Projekt gespeichert).
-   2. Am Haltepunkt anhalten, aktuelle Zeile im Editor hervorheben.
-   3. Debugger-Fenster: lokale Variablen, Attribute von `this`, statische Variablen.
-   4. Knöpfe „Schritt“, „Schritt hinein“, „Fortsetzen“, „Beenden“.
-   5. Aufrufliste (Call Stack) anzeigen, Klick springt in die jeweilige Methode.
-   6. Objekte aus dem Debugger inspizieren.
+3. ~~**Debugger**~~ (erledigt, siehe unten)
 
 4. ~~**Terminalfenster wie in BlueJ**~~ (erledigt, siehe unten)
 
@@ -73,7 +67,6 @@ Erledigt (Punkte 29 bis 36, siehe unten). Verfeinert Punkt 28. Noch offen:
 - 30.6 Trennlinie zwischen Arbeitsbereich und unterem Bereich mit dem Finger verschiebbar (optional).
 - 34.5 QR-Code zum Projekt-Link, damit die Klasse eine Aufgabe vom Beamer direkt aufs iPad holt (wartet auf Punkt 25).
 - Nur auf echten Geräten prüfbar (Checkliste im README): 30.4 Split View/Slide Over, 32.5 Lupe und Auswahlgriffe von iPadOS über der Hervorhebung, 33.6 Fingertipp und Apple Pencil als Mausklick, 34.3 ZIP mit der Dateien-App (iCloud, OneDrive, Schulserver), 36.1 Gerätecheckliste.
-- 32.4 Zeilennummern mit großer Tippfläche für Haltepunkte kommt zusammen mit dem Debugger (Punkt 3).
 
 ---
 
@@ -152,6 +145,19 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 7. **Stufe G** in der dort genannten Reihenfolge (43 und 37 zuerst).
 
 ## Erledigt
+
+Debugger (Punkt 3 und 32.4):
+
+- **Punkt 3:** **Debugger wie in BlueJ**
+  1. Haltepunkte per Klick/Tipp auf die Zeilennummer (roter Punkt), nur in Zeilen mit einer Anweisung; gespeichert im Projekt (`bp` je Klasse), wandern beim Einfügen/Löschen von Zeilen mit. „Bearbeiten ▾“: Haltepunkt setzen/entfernen, alle entfernen, Debugger anzeigen.
+  2. Anhalten vor der Zeile, Markierung blau im Editor mit Pfeil an der Zeilennummer; Laufanzeige „Angehalten“.
+  3. Debugger-Fenster (verschiebbar, Größe änderbar): statische Variablen der Klasse, Instanzvariablen von `this`, lokale Variablen.
+  4. Knöpfe „Schritt“ (F8), „Schritt hinein“ (F7), „Fortsetzen“ (F9), „Beenden“, dazu „⏸ Anhalten“ (auch in der Laufanzeige) für laufende Programme und Endlosschleifen.
+  5. Aufrufliste; Klick auf einen Eintrag zeigt dessen Variablen und springt im Editor zur Zeile.
+  6. Objekte und Arrays per Klick inspizieren (Inspektor wie auf der Objektleiste).
+  - Technik: Ist ein Haltepunkt gesetzt oder wird schrittweise ausgeführt, schaltet der Interpreter die schnellen Wege ab und prüft vor jeder Anweisung (und vor jedem Schleifendurchlauf), ob er anhält; ohne Haltepunkte läuft er so schnell wie vorher. Verschachtelte Aufrufe aus Bibliotheksmethoden (z. B. `compareTo` beim Sortieren, `toString` in einer Ausgabe) laufen am Stück. Maus-/Tastaturereignisse während einer Pause fallen weg.
+- **Punkt 32.4:** Im Touch-Modus breitere Zeilennummern-Spalte mit großem Haltepunkt-Punkt; Debugger-Knöpfe und Aufrufliste mit 44-px-Tippflächen, Fenster in der unteren Bildschirmhälfte; beim Anhalten öffnet sich der Editor ohne Bildschirmtastatur.
+- Dazu: Tests `tests/debugger.js` (29 Prüfungen) und `tests/debugger-browser.js` (37 Prüfungen mit Maus und im emulierten iPad); der Regressionstest läuft zusätzlich im Debugger-Modus.
 
 Gemergt am 29.11.2026 (Pull Request #10, Stufe F):
 
