@@ -223,7 +223,15 @@ textarea.notetext.mono { font-family: var(--mono); font-size: 13px; min-height: 
 .ed-status button { margin-left: 8px; }
 
 /* Untere Leiste */
-.lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 10px; height: 230px; min-height: 0; }
+.lower { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 10px; height: var(--lower-h, 230px); min-height: 0; }
+/* Verschiebbare Trennlinie (Punkt 30.6): liegt in der Lücke über der unteren Leiste */
+.split { position: absolute; left: 0; right: 0; top: -10px; height: 10px; cursor: row-resize; touch-action: none; z-index: 5; display: flex; align-items: center; justify-content: center; border-radius: 5px; outline: none; }
+.split span { width: 48px; height: 4px; border-radius: 2px; background: var(--line); opacity: 0; transition: opacity .15s; }
+.split:focus-visible span, .split.drag span { opacity: 1; background: var(--accent, var(--muted)); }
+@media (hover: hover) { .split:hover span { opacity: 1; } }
+body.splitting, body.splitting * { cursor: row-resize !important; -webkit-user-select: none; user-select: none; }
+:root[data-bedienung="touch"] .split { top: -19px; height: 28px; }
+:root[data-bedienung="touch"] .split span { opacity: 1; width: 56px; height: 5px; background: var(--muted); }
 .panel { border: 1px solid var(--line); border-radius: 8px; background: var(--card); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .panel-head { display: flex; align-items: center; gap: 6px; padding: 5px 8px 5px 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); border-radius: 8px 8px 0 0; }
 .panel-head h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 auto 0 0; font-weight: 600; }
@@ -395,7 +403,7 @@ textarea.export { width: 100%; min-height: 280px; font-family: var(--mono); font
   body { overflow: auto; }
   #app { height: auto; min-height: 100%; grid-template-rows: auto auto auto; }
   .work { flex-direction: column; }
-  .diagram { height: 52vh; min-height: 300px; flex: none; }
+  .diagram { height: var(--diag-h, 52vh); min-height: 200px; flex: none; }
   .editor { position: fixed; inset: 0; z-index: 40; border-radius: 0; flex: none; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
   .lower { grid-template-columns: 1fr; height: auto; }
   .lower .panel { height: 220px; }
@@ -571,8 +579,9 @@ button, .btn, .obj, .menu button { touch-action: manipulation; -webkit-tap-highl
   </main>
 
   <section class="lower">
+    <div class="split" id="split" role="separator" aria-orientation="horizontal" aria-label="Trennlinie zwischen Arbeitsbereich und unterer Leiste" tabindex="0" title="Ziehen, um Arbeitsbereich und untere Leiste anders aufzuteilen (Pfeiltasten; Doppelklick: zurück auf Standard)"><span aria-hidden="true"></span></div>
     <div class="panel">
-      <div class="panel-head"><h2>Objektleiste</h2><button class="btn small ghost" id="btnClearBench" type="button">Leeren</button></div>
+      <div class="panel-head"><h2>Objektleiste</h2><button class="btn small ghost" id="btnReset" type="button" title="Zurücksetzen: laufendes Programm beenden, Objektleiste leeren, statische Variablen neu initialisieren (wie „Virtuelle Maschine zurücksetzen“ in BlueJ)">⟲ Zurücksetzen</button><button class="btn small ghost" id="btnClearBench" type="button">Leeren</button></div>
       <div class="bench" id="bench"></div>
     </div>
     <div class="panel">

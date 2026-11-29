@@ -1103,6 +1103,18 @@ function addBench(name, value) {
 }
 function removeBench(name) { S.bench = S.bench.filter(b => b.name !== name); S.benchEnv.vars.delete(name); renderBench(); }
 function clearBench() { S.bench = []; S.benchEnv.vars.clear(); renderBench(); }
+// „Zurücksetzen“ (Punkt 2.3, in BlueJ „Virtuelle Maschine zurücksetzen“): beendet ein laufendes
+// Programm, schließt Grafik- und Swing-Fenster, leert Objektleiste und Direkteingabe-Variablen und
+// sorgt dafür, dass statische Variablen beim nächsten Zugriff neu initialisiert werden.
+// Die Klassen bleiben übersetzt, das Terminal bleibt stehen.
+function resetMachine() {
+  const wasRunning = !!rt.running;
+  if (wasRunning) { rt.resetVM(); gfx.cancel(); gfx.detach(); flushOutput(); } else rt.resetVM();
+  gfx.closeAll();
+  clearBench(); S.padEnv = new Env(S.benchEnv);
+  writeConsole('[Zurückgesetzt: ' + (wasRunning ? 'Programm beendet, ' : '') + 'Objektleiste geleert, Klassenvariablen werden neu initialisiert]\n', 'note');
+  toast('Zurückgesetzt. Objektleiste geleert, statische Variablen starten beim nächsten Aufruf neu.');
+}
 function renderBench() {
   const el = $('bench'); el.innerHTML = '';
   if (!S.bench.length) { el.innerHTML = '<p class="bench-empty">Hier erscheinen deine Objekte. Klicke im Diagramm auf eine Klasse und wähle <b>new …</b>, um eines zu erzeugen.</p>'; return; }
@@ -1762,6 +1774,7 @@ function projectMenu() {
   items.push({ label: S.curPkg ? `Neues Paket in ${S.curPkg} …` : 'Neues Paket …', plain: true, action: newPackageDialog });
   items.push({ label: 'Projektbeschreibung (README) …', plain: true, action: readmeDialog });
   items.push({ label: 'Neue Notiz im Diagramm', plain: true, action: () => addNote() });
+  items.push({ label: 'Zurücksetzen (Objekte und Klassenvariablen)', plain: true, title: 'Wie „Virtuelle Maschine zurücksetzen“ in BlueJ: beendet ein laufendes Programm, leert die Objektleiste und initialisiert statische Variablen neu', action: resetMachine });
   items.push({ header: 'Datei' });
   items.push({ label: 'Als ZIP herunterladen', plain: true, action: exportZip });
   if (canShareFiles()) items.push({ label: 'Teilen … (AirDrop, Teams, Moodle)', plain: true, action: shareZip });
@@ -2119,6 +2132,7 @@ $('btnProject').addEventListener('click', () => { if (!menuEl.hidden) { hideMenu
 $('btnHelp').addEventListener('click', helpDialog);
 $('btnSettings').addEventListener('click', settingsDialog);
 $('btnClearBench').addEventListener('click', clearBench);
+$('btnReset').addEventListener('click', resetMachine);
 $('btnClearConsole').addEventListener('click', () => { if ($('pad').hidden) consoleEl.innerHTML = ''; else padLog.innerHTML = ''; });
 placeTerminal();
 $('tabConsole').addEventListener('click', () => showTab('console', { tab: true }));
@@ -2139,6 +2153,62 @@ $('dtZoomOut').addEventListener('click', () => zoomStep(-1));
 $('dtZoom').addEventListener('click', () => setZoom(1));
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && link.active) { ev.stopPropagation(); setLinkMode(false); } }, true);
 window.addEventListener('resize', hideMenu);
+
+// ------------------------------------------------------------ Verschiebbare Trennlinie (Punkt 30.6)
+// Breites Layout: Ziehen ändert die Höhe der unteren Leiste (SET.lowerH). Schmales Layout
+// (Hochformat, Seite scrollt): Ziehen ändert die Höhe des Diagramms (SET.diagH). Mit Maus,
+// Finger, Stift und Pfeiltasten; Doppelklick/Doppeltipp stellt den Standard wieder her.
+const SPLIT = (() => {
+  const el = $('split'), lower = document.querySelector('.lower'), diag = $('diagram');
+  const narrow = () => { try { return matchMedia('(max-width: 860px)').matches; } catch (e) { return false; } };
+  const limits = () => {
+    const vh = (window.visualViewport ? visualViewport.height : 0) || window.innerHeight || 800;
+    if (narrow()) return { key: 'diagH', min: 200, max: Math.max(200, Math.round(vh * 0.9)), cur: diag.getBoundingClientRect().height, sign: 1 };
+    const head = document.querySelector('header.bar').getBoundingClientRect().bottom;
+    return { key: 'lowerH', min: 110, max: Math.max(110, Math.round(vh - head - 190)), cur: lower.getBoundingClientRect().height, sign: -1 };
+  };
+  const clamp = (v, l) => Math.round(Math.min(l.max, Math.max(l.min, v)));
+  function apply() {
+    const r = document.documentElement.style, l = limits();
+    if (SET.lowerH) r.setProperty('--lower-h', (l.key === 'lowerH' ? clamp(SET.lowerH, l) : SET.lowerH) + 'px'); else r.removeProperty('--lower-h');
+    if (SET.diagH) r.setProperty('--diag-h', SET.diagH + 'px'); else r.removeProperty('--diag-h');
+    const now = limits(); el.setAttribute('aria-valuemin', now.min); el.setAttribute('aria-valuemax', now.max); el.setAttribute('aria-valuenow', Math.round(now.cur));
+  }
+  function persist() { try { localStorage.setItem(SETTINGS, JSON.stringify(SET)); } catch (e) { } }
+  function done() { persist(); apply(); window.dispatchEvent(new Event('resize')); if (S.editing && edMode === 'src') renderEditor(); }
+  function set(v, l) { SET[l.key] = clamp(v, l); apply(); }
+  let drag = null, lastTap = 0;
+  el.addEventListener('pointerdown', (ev) => {
+    if (ev.button > 0) return;
+    ev.preventDefault();
+    const l = limits(); drag = { id: ev.pointerId, y: ev.clientY, start: l.cur, l, moved: false };
+    try { el.setPointerCapture(ev.pointerId); } catch (e) { }
+    el.classList.add('drag'); document.body.classList.add('splitting');
+  });
+  el.addEventListener('pointermove', (ev) => {
+    if (!drag || ev.pointerId !== drag.id) return;
+    const dy = ev.clientY - drag.y; if (Math.abs(dy) > 3) drag.moved = true;
+    if (drag.moved) set(drag.start + drag.l.sign * dy, drag.l);
+  });
+  const end = (ev) => {
+    if (!drag || ev.pointerId !== drag.id) return;
+    const moved = drag.moved; drag = null;
+    el.classList.remove('drag'); document.body.classList.remove('splitting');
+    if (moved) { done(); return; }
+    const t = Date.now(); if (t - lastTap < 400) { reset(); lastTap = 0; } else lastTap = t;   // Doppeltipp (auch ohne dblclick auf iPads)
+  };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  function reset() { delete SET[narrow() ? 'diagH' : 'lowerH']; done(); }
+  el.addEventListener('keydown', (ev) => {
+    const l = limits(), step = ev.shiftKey ? 60 : 20;
+    if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); set(l.cur + (ev.key === 'ArrowDown' ? 1 : -1) * l.sign * step, l); done(); }
+    else if (ev.key === 'Home' || ev.key === 'End') { ev.preventDefault(); set((ev.key === 'End') === (l.sign > 0) ? l.max : l.min, l); done(); }
+    else if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); reset(); }
+  });
+  window.addEventListener('resize', () => { if (!drag) apply(); });
+  apply();
+  return { apply, reset };
+})();
 
 // ------------------------------------------------------------ Touch-Bedienung (Stufe F)
 function afterModeChange() {
