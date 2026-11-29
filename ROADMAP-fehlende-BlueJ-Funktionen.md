@@ -1,6 +1,6 @@
 # Java-Werkbank: Was im Vergleich zu BlueJ noch fehlt
 
-Stand: 29.11.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F) und dem Debugger (Punkt 3) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
+Stand: 29.11.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F) und #12 (Debugger, Punkt 3 und 32.4) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
 
 **Aufwand:** S = eine kurze Sitzung · M = ein bis zwei Sitzungen · L = mehrere Sitzungen · XL = größeres Vorhaben über viele Sitzungen.
 **Nutzen:** ★★★ fast jede Unterrichtsstunde · ★★ regelmäßig · ★ gelegentlich / Oberstufe.
@@ -13,7 +13,7 @@ Klassendiagramm mit automatischen Pfeilen, Editor mit Zeilennummern, Hervorhebun
 
 ## Der wichtigste Umbau vorab
 
-Erledigt (Punkt 1, siehe unten): Der Interpreter kann jetzt **pausieren und weiterlaufen**. Darauf bauen Debugger (Punkt 3, erledigt), Terminal-Eingabe sowie Maus- und Tastaturereignisse auf.
+Erledigt (Punkt 1, siehe unten): Der Interpreter kann jetzt **pausieren und weiterlaufen**. Darauf bauen Debugger (Punkt 3, erledigt mit PR #12), Terminal-Eingabe sowie Maus- und Tastaturereignisse auf.
 
 ---
 
@@ -24,7 +24,7 @@ Erledigt (Punkt 1, siehe unten): Der Interpreter kann jetzt **pausieren und weit
    2. ~~Knopf „Beenden“ statt Abbruch nach 20 Mio. Schritten.~~ (mit Punkt 1 erledigt)
    3. „Zurücksetzen“: Objektleiste leeren, statische Variablen neu initialisieren.
 
-3. ~~**Debugger**~~ (erledigt, siehe unten)
+3. ~~**Debugger**~~ (erledigt mit Pull Request #12, siehe unten)
 
 4. ~~**Terminalfenster wie in BlueJ**~~ (erledigt, siehe unten)
 
@@ -138,7 +138,7 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 
 1. ~~Schnelle Erfolge ohne Umbau~~ (8, 9, 10, 11, 15 und 20 sind erledigt).
 2. ~~Der Umbau **1**~~ und ~~**4**~~ (erledigt), jetzt **2.3** Zurücksetzen.
-3. **3 Debugger** (größter didaktischer Gewinn, danach auch 32.4).
+3. ~~**3 Debugger** mit 32.4~~ (erledigt, Pull Request #12).
 4. ~~**5 und 6**~~, ~~Stufe B (12 bis 14)~~, ~~Stufe C (16 bis 19)~~, ~~Stufe D (20 bis 24)~~ und ~~Stufe F (29 bis 36)~~ (erledigt).
 5. **7 JUnit**.
 6. **25 Projekt per Link teilen** (macht 34.5 und die Aufgaben-Links in Stufe G möglich), dann 26 und 27.
@@ -146,7 +146,7 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 
 ## Erledigt
 
-Debugger (Punkt 3 und 32.4):
+Gemergt am 29.11.2026 (Pull Request #12, Debugger, Punkt 3 und 32.4):
 
 - **Punkt 3:** **Debugger wie in BlueJ**
   1. Haltepunkte per Klick/Tipp auf die Zeilennummer (roter Punkt), nur in Zeilen mit einer Anweisung; gespeichert im Projekt (`bp` je Klasse), wandern beim Einfügen/Löschen von Zeilen mit. „Bearbeiten ▾“: Haltepunkt setzen/entfernen, alle entfernen, Debugger anzeigen.
