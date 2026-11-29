@@ -1,15 +1,15 @@
 # Java-Werkbank: Was im Vergleich zu BlueJ noch fehlt
 
-Stand: 29.11.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F), #12 (Debugger, Punkt 3 und 32.4) und #14 (2.3 Zurücksetzen, Rest von Stufe E und F) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
+Stand: 29.11.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F), #12 (Debugger, Punkt 3 und 32.4) und #14 (2.3 Zurücksetzen, Rest von Stufe E und F) sowie dem offenen Pull Request für Stufe G (Grundgerüst mit verschlüsseltem Verlauf) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
 
 **Aufwand:** S = eine kurze Sitzung · M = ein bis zwei Sitzungen · L = mehrere Sitzungen · XL = größeres Vorhaben über viele Sitzungen.
 **Nutzen:** ★★★ fast jede Unterrichtsstunde · ★★ regelmäßig · ★ gelegentlich / Oberstufe.
 
 ## Was schon gut abgedeckt ist
 
-Klassendiagramm mit automatischen Pfeilen, Editor mit Zeilennummern, Hervorhebung, Einrücken und deutschen Fehlermeldungen, Objektleiste (Methoden aufrufen, auch geerbte, Inspizieren, Klassenvariablen), Direkteingabe (Codepad) mit Verlauf, Ergebnis auf die Objektleiste legen, Generics-Syntax, `enum`, Ausnahmen, `printf`/`String.format`, `ArrayList`/`HashMap`/`HashSet`/`TreeMap`/`LinkedList`, Speichern im Browser, ZIP-Austausch mit echtem BlueJ, APLU-Turtle/GPanel mit Maus, Tastatur, Bildern und Klängen, Terminalfenster, innere/anonyme Klassen und Lambdas, Pakete, Swing, Editor mit Bereichsfärbung, Dokumentationsansicht und Codevervollständigung, Bedienung auf Schüler-iPads und Web-App für den Home-Bildschirm, Debugger mit Haltepunkten, Schritten, Aufrufliste und Variablen.
+Klassendiagramm mit automatischen Pfeilen, Editor mit Zeilennummern, Hervorhebung, Einrücken und deutschen Fehlermeldungen, Objektleiste (Methoden aufrufen, auch geerbte, Inspizieren, Klassenvariablen), Direkteingabe (Codepad) mit Verlauf, Ergebnis auf die Objektleiste legen, Generics-Syntax, `enum`, Ausnahmen, `printf`/`String.format`, `ArrayList`/`HashMap`/`HashSet`/`TreeMap`/`LinkedList`, Speichern im Browser, ZIP-Austausch mit echtem BlueJ, APLU-Turtle/GPanel mit Maus, Tastatur, Bildern und Klängen, Terminalfenster, innere/anonyme Klassen und Lambdas, Pakete, Swing, Editor mit Bereichsfärbung, Dokumentationsansicht und Codevervollständigung, Bedienung auf Schüler-iPads und Web-App für den Home-Bildschirm, Debugger mit Haltepunkten, Schritten, Aufrufliste und Variablen, aufgezeichneter Entstehungsverlauf mit Verschlüsselung für die Lehrkraft und Lehrerversion zum Prüfen.
 
-**Noch offen in Kürze:** 7 JUnit, Stufe G (37–44) und die Prüfungen aus Stufe F, die nur auf echten Geräten gehen.
+**Noch offen in Kürze:** 7 JUnit, der Rest von Stufe G (vor allem 42 Abgabenvergleich, die signierte Vorlage aus 44.5 und der Ausbau der Prüfansicht 40) und die Prüfungen aus Stufe F, die nur auf echten Geräten gehen.
 
 ## Der wichtigste Umbau vorab
 
@@ -74,35 +74,37 @@ Erledigt (Punkte 29 bis 36, siehe unten; 30.6 und 34.5 mit Pull Request #14). Ve
 
 Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Code entstanden ist: getippt, aus dem eigenen Projekt umkopiert oder von außen eingefügt (Mitschüler, Internet, KI). Alles läuft wie bisher ohne Server. Der Verlauf liegt im Browser und wird als zusätzliche Datei (z. B. `werkbank-verlauf.json`) in die ZIP gepackt. BlueJ ignoriert diese Datei, die ZIP bleibt also mit BlueJ kompatibel.
 
+**Stand:** Das Grundgerüst ist gebaut (Pull Request „Stufe G: Entstehungsverlauf, verschlüsselt für die Lehrkraft“, siehe unten unter „Erledigt“): Aufzeichnung, Einfügen mit Herkunft, Verlauf in der ZIP, Verschlüsselung mit dem Schlüssel der Lehrkraft und die Lehrerversion `lehrer.html` mit Nachspielen gegen den Endstand. Durchgestrichen ist, was damit erledigt ist; der Rest steht weiter als offen da.
+
 **Grundsatz:** Die Werkzeuge liefern **Hinweise für ein Gespräch, keine Beweise**. Wer KI-Code von einem zweiten Bildschirm abtippt, erzeugt einen unauffälligen Verlauf. Und ein Schüler, der viel einfügt, kann das aus guten Gründen tun, etwa beim Umbauen des eigenen Codes oder mit Vorlagen der Lehrkraft.
 
 37. **Aufzeichnungsmodus „Abgabe“** (S, ★★★, Grundlage für 38–41)
-    1. Projekteinstellung „Entstehung aufzeichnen“, die die Lehrkraft beim Verteilen einer Aufgabe vorgibt (zusammen mit Punkt 25: Link mit `?abgabe=1`) oder die der Schüler selbst einschaltet.
-    2. Gut sichtbare Anzeige in der Kopfzeile („● Verlauf wird aufgezeichnet“), die man antippen kann. Sie erklärt in einfachen Worten, was gespeichert wird.
-    3. Bei aufgezeichneten Projekten startet die Vorlage der Lehrkraft als Ausgangszustand. Ihr Code zählt später nicht als „eingefügt“.
+    1. ~~Projekteinstellung „Entstehung aufzeichnen“, die die Lehrkraft beim Verteilen einer Aufgabe vorgibt (zusammen mit Punkt 25: Link mit `?abgabe=1`) oder die der Schüler selbst einschaltet.~~ (erledigt)
+    2. ~~Gut sichtbare Anzeige in der Kopfzeile („● Verlauf wird aufgezeichnet“), die man antippen kann. Sie erklärt in einfachen Worten, was gespeichert wird.~~ (erledigt)
+    3. ~~Bei aufgezeichneten Projekten startet die Vorlage der Lehrkraft als Ausgangszustand. Ihr Code zählt später nicht als „eingefügt“.~~ (erledigt)
 
 38. **Einfügen protokollieren** (S–M, ★★★)
-    1. Jedes Einfügen (`paste`), Hineinziehen (Drag and Drop) und Importieren von `.java`-Dateien wird mit Zeitpunkt, Klasse, Zeile, Länge in Zeichen und Zeilen und dem eingefügten Text festgehalten.
-    2. Herkunft **intern oder extern**: Kopieren und Ausschneiden innerhalb der Werkbank merkt sich einen Fingerabdruck (Prüfsumme) des Textes. Stimmt der eingefügte Text damit überein, gilt er als „aus dem eigenen Projekt“, sonst als „von außen“. Vorlagecode der Lehrkraft gilt als „Vorlage“.
-    3. Kennzahlen pro Klasse und Projekt: Anteil eingefügter Zeichen am Endstand, größter einzelner Einfügeblock, Einfügen von außen kurz vor der Abgabe.
-    4. Im Editor (nur für die Lehrkraft im Prüfmodus, siehe 40) eingefügte Stellen farbig unterlegen: von außen orange, intern grau.
+    1. ~~Jedes Einfügen (`paste`), Hineinziehen (Drag and Drop) und Importieren von `.java`-Dateien wird mit Zeitpunkt, Klasse, Zeile, Länge in Zeichen und Zeilen und dem eingefügten Text festgehalten.~~ (erledigt; die Stelle ergibt sich aus dem Änderungsschritt danach, auch „Klasse aus anderem Projekt übernehmen“ wird vermerkt)
+    2. (erledigt) Herkunft **intern oder extern**: Kopieren und Ausschneiden innerhalb der Werkbank merkt sich einen Fingerabdruck (Prüfsumme) des Textes. Stimmt der eingefügte Text damit überein, gilt er als „aus dem eigenen Projekt“, sonst als „von außen“. Vorlagecode der Lehrkraft gilt als „Vorlage“.
+    3. Kennzahlen pro Klasse und Projekt: Anteil eingefügter Zeichen am Endstand, größter einzelner Einfügeblock, Einfügen von außen kurz vor der Abgabe. (Für das ganze Projekt erledigt; **offen:** dieselben Zahlen je Klasse.)
+    4. **Offen:** Im Editor (nur für die Lehrkraft im Prüfmodus, siehe 40) eingefügte Stellen farbig unterlegen: von außen orange, intern grau.
 
 39. **Entstehungsverlauf aufzeichnen** (M, ★★)
-    1. Änderungen am Quelltext als kompakte Schritte speichern (Position, gelöschter und neuer Text, Zeit), gebündelt etwa pro Sekunde. So lässt sich jeder Zwischenstand exakt wiederherstellen.
-    2. Zusätzlich festhalten: Übersetzungsversuche mit Ergebnis und Fehlermeldungen, Programmläufe und Methodenaufrufe, Rückgängig-Schritte, Öffnen und Schließen von Klassen.
-    3. Auswertung: aktive Arbeitszeit, Pausen (z. B. über 2 Minuten), Tippgeschwindigkeit, Verhältnis von Löschen zu Schreiben und Zahl der Übersetzungsfehler über die Zeit. Auffällig ist z. B. viel fertiger Code ohne Tippfehler, ohne Korrekturen und ohne Übersetzungsfehler dazwischen.
-    4. Größe begrenzen: Verlauf komprimiert in der ZIP (JSZip ist vorhanden). Warnung, falls der Speicher im Browser knapp wird. Mehrere Sitzungen und Geräte werden aneinandergehängt, wenn das Projekt per ZIP weitergegeben wird.
+    1. ~~Änderungen am Quelltext als kompakte Schritte speichern (Position, gelöschter und neuer Text, Zeit), gebündelt etwa pro Sekunde. So lässt sich jeder Zwischenstand exakt wiederherstellen.~~ (erledigt; zusammenhängendes Tippen wird bis 5 Sekunden zu einem Schritt gebündelt, sofort wieder gelöschte Zeichen werden mitgezählt)
+    2. Zusätzlich festhalten: ~~Übersetzungsversuche mit Ergebnis und Fehlermeldungen, Programmläufe und Methodenaufrufe~~, ~~Öffnen von Klassen~~ (erledigt). **Offen:** Rückgängig-Schritte eigens markieren (sie stehen bisher als normale Änderung im Verlauf) und Schließen von Klassen.
+    3. Auswertung: ~~aktive Arbeitszeit, Pausen (z. B. über 2 Minuten), Verhältnis von Löschen zu Schreiben, Zahl der Übersetzungsfehler~~ (erledigt). **Offen:** Tippgeschwindigkeit und Übersetzungsfehler als Verlauf über die Zeit (Diagramm).
+    4. ~~Größe begrenzen: Verlauf komprimiert in der ZIP. Warnung, falls der Speicher im Browser knapp wird. Mehrere Sitzungen und Geräte werden aneinandergehängt, wenn das Projekt per ZIP weitergegeben wird.~~ (erledigt; Warnung ab 1,5 MB, beim Import einer ZIP bleiben die früheren Teile unverändert verschlüsselt und ein neuer Teil beginnt)
 
 40. **Prüfansicht mit Zeitraffer für die Lehrkraft** (M–L, ★★★)
-    1. Teil der Lehrerversion (44): Dort öffnet „Abgabe prüfen …“ eine Abgabe-ZIP schreibgeschützt.
-    2. Zeitleiste mit Markierungen für Einfügen (intern/extern), Übersetzungen (grün/rot), Pausen und Sitzungen. Klick springt zum Zwischenstand.
-    3. Wiedergabe als Zeitraffer (1×, 10×, 60×, Pausen überspringen), dabei sieht man den Editor so, wie er damals aussah.
-    4. Zusammenfassung auf einer Seite: Arbeitszeit, Zahl der Sitzungen, Anteil eingefügt von außen, größte Einfügungen mit Inhalt, Fehlerverlauf. Als PDF oder Ausdruck (Punkt 26) für die Akte.
-    5. Hinweis, wenn eine ZIP **keinen** Verlauf enthält oder der Verlauf nicht zum Code passt (siehe 41).
+    1. ~~Teil der Lehrerversion (44): Dort öffnet „Abgabe prüfen …“ eine Abgabe-ZIP schreibgeschützt.~~ (erledigt, Bereich „Abgaben prüfen“)
+    2. Zeitleiste: ~~Schieberegler über alle Schritte und Liste aller Schritte mit Markierung für Einfügen von außen (rot) und fehlgeschlagenes Übersetzen~~ (erledigt). **Offen:** grafische Zeitleiste mit Markierungen für Pausen und Sitzungen, Klick auf eine Markierung springt hin.
+    3. Wiedergabe: ~~„Abspielen“ Schritt für Schritt mit dem Quelltext der jeweiligen Klasse~~ (erledigt). **Offen:** Geschwindigkeiten 1×, 10×, 60× nach echter Zeit, Pausen überspringen, Anzeige mit Syntaxfarben wie im Editor.
+    4. ~~Zusammenfassung auf einer Seite: Arbeitszeit, Zahl der Sitzungen, Anteil eingefügt von außen, größte Einfügungen mit Inhalt. Als PDF oder Ausdruck für die Akte.~~ (erledigt; **offen:** Fehlerverlauf als Diagramm)
+    5. ~~Hinweis, wenn eine ZIP **keinen** Verlauf enthält oder der Verlauf nicht zum Code passt (siehe 41).~~ (erledigt)
 
 41. **Manipulationsschutz des Verlaufs** (S–M, ★★)
-    1. Hash-Kette: Jeder Eintrag enthält die SHA-256-Prüfsumme des vorigen (Web Crypto API). Ein nachträglich gelöschter oder geänderter Eintrag bricht die Kette.
-    2. Stärkste Prüfung ohne Server: Die Prüfansicht spielt den Verlauf von der Vorlage an vollständig nach und vergleicht das Ergebnis mit den `.java`-Dateien der ZIP. Wurde Code außerhalb der Werkbank geändert (z. B. in einem anderen Editor), passt der Endstand nicht. Die Prüfansicht zeigt dann die abweichenden Stellen.
+    1. ~~Hash-Kette~~: Ersetzt durch die authentifizierte Verschlüsselung aus 44.5 (AES-GCM). Ein nachträglich geänderter Teil lässt sich nicht mehr entschlüsseln, die Lehrerversion meldet das. Unverschlüsselte Verläufe (selbst eingeschaltet, ohne Schlüssel) werden in der Lehrerversion als „könnte bearbeitet worden sein“ markiert. Eine eigene Hash-Kette würde darüber hinaus nichts schützen, weil sie in der Schüler-App neu berechnet werden kann.
+    2. ~~Stärkste Prüfung ohne Server:~~ (erledigt, dazu Prüfung, dass jeder weitere Teil genau mit dem Endstand des vorigen beginnt) Die Prüfansicht spielt den Verlauf von der Vorlage an vollständig nach und vergleicht das Ergebnis mit den `.java`-Dateien der ZIP. Wurde Code außerhalb der Werkbank geändert (z. B. in einem anderen Editor), passt der Endstand nicht. Die Prüfansicht zeigt dann die abweichenden Stellen.
     3. Ehrliche Grenze: Da alles im Browser des Schülers läuft, kann jemand mit genug Fachwissen einen passenden Verlauf künstlich erzeugen. Eine Prüfsumme allein schützt davor nicht. Echte Fälschungssicherheit bräuchte eine Abgabe an einen Server oder eine Signatur durch die Lehrkraft, was der Grundidee „ohne Server“ widerspricht. Optional später: Prüfsumme des Endstands bei der Abgabe an die Lehrkraft übermitteln, z. B. als kurzer Code zum Abschreiben oder per Schul-Plattform.
 
 42. **Abgaben untereinander vergleichen** (M–L, ★★★)
@@ -114,21 +116,22 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
     6. Grenze: Umgestellte Reihenfolge von Methoden wird erkannt, stark umgeschriebene Logik nicht. KI-Code ohne gemeinsame Quelle ist so nicht zu finden, dafür sind 38 und 39 da.
 
 43. **Datenschutz und Transparenz** (S, ★★★, vor dem ersten Einsatz)
-    1. Keine heimliche Aufzeichnung: Die Anzeige aus 37.2 ist immer sichtbar. Schüler können den eigenen Verlauf jederzeit in der Schüler-App ansehen (einfache Zeitleiste). Die volle Prüfansicht liegt in der Lehrerversion (44).
-    2. Datensparsamkeit: Aufgezeichnet werden nur Änderungen am Projekt. Nicht erfasst werden Tastenanschläge außerhalb des Editors, andere Tabs, Bildschirminhalte, Kamera oder Standort, und es gibt keine Namen außer dem, was im Projekt steht.
-    3. Daten bleiben lokal im Browser und in der ZIP. Es gibt keinen Server und keine Übertragung an Dritte. Löschen ist mit dem Projekt bzw. über „Verlauf löschen“ möglich, wobei die Prüfansicht dann „Verlauf gelöscht“ zeigt.
-    4. Textbaustein für Schüler und Eltern (Zweck, Umfang, Speicherdauer, Rechtsgrundlage nach Landesschulrecht und DSGVO) in der Hilfe mitliefern. Vor dem Einsatz mit der bzw. dem Datenschutzbeauftragten der Schule abstimmen.
-    5. Hinweis in der Prüfansicht: Auffälligkeiten sind ein Anlass für ein Gespräch, keine Grundlage für eine Note.
+    1. ~~Keine heimliche Aufzeichnung: Die Anzeige aus 37.2 ist immer sichtbar. Schüler können den eigenen Verlauf jederzeit in der Schüler-App ansehen (einfache Zeitleiste). Die volle Prüfansicht liegt in der Lehrerversion (44).~~ (erledigt)
+    2. (erledigt) Datensparsamkeit: Aufgezeichnet werden nur Änderungen am Projekt. Nicht erfasst werden Tastenanschläge außerhalb des Editors, andere Tabs, Bildschirminhalte, Kamera oder Standort, und es gibt keine Namen außer dem, was im Projekt steht.
+    3. ~~Daten bleiben lokal im Browser und in der ZIP. Es gibt keinen Server und keine Übertragung an Dritte. Löschen ist mit dem Projekt bzw. über „Verlauf löschen“ möglich, wobei die Prüfansicht dann „Verlauf gelöscht“ zeigt.~~ (erledigt; dazu „Aufzeichnung beenden“, ebenfalls in der Abgabe vermerkt)
+    4. Kurzer Text in der Hilfe ist da. **Offen:** ausführlicher Textbaustein für Schüler und Eltern (Zweck, Umfang, Speicherdauer, Rechtsgrundlage nach Landesschulrecht und DSGVO) in der Hilfe mitliefern. Vor dem Einsatz mit der bzw. dem Datenschutzbeauftragten der Schule abstimmen.
+    5. ~~Hinweis in der Prüfansicht: Auffälligkeiten sind ein Anlass für ein Gespräch, keine Grundlage für eine Note.~~ (erledigt)
 
 44. **Lehrerversion: eigenes Prüfwerkzeug, lokal und offline** (M, ★★★, bündelt 40–42)
-    1. Eigene Seite `lehrer.html` im Repo und zusätzlich als **einzelne HTML-Datei zum Herunterladen**, die per Doppelklick ohne Internet läuft. Der Code ist eingebettet, nichts wird nachgeladen. Prüfansicht mit Zeitraffer (40), Prüfung von Hash-Kette und Endstand (41) und Abgabenvergleich (42) liegen hier, **nicht** in der Schüler-App. Die Schüler-App zeigt nur den eigenen Verlauf (43.1).
-    2. Datenschutz: Die ZIPs werden nur im Browser der Lehrkraft geöffnet. Sie werden nicht hochgeladen, nicht im Speicher der Schüler-App abgelegt und beim Schließen verworfen. Optional lässt sich eine Prüfsitzung (Notizen, Ergebnisse) als Datei auf dem Dienstgerät speichern.
-    3. Sammelimport: einen Ordner oder eine ZIP mit allen Abgaben einer Klasse laden. Die Übersicht zeigt alle Abgaben mit Ampel (Verlauf vorhanden, Kette intakt, Endstand passt, Anteil von außen eingefügt, Ähnlichkeit mit anderen) und lässt sich sortieren.
-    4. Aufgabe vorbereiten: Vorlage-Projekt laden und als Aufgabe exportieren, mit Aufgaben-ID, Abgabefrist und eingeschaltetem Aufzeichnungsmodus (37). Daraus entsteht ein Link (Punkt 25) bzw. eine Start-ZIP für die Schüler.
-    5. Schlüssel der Lehrkraft: Das Werkzeug erzeugt einmalig ein Schlüsselpaar (Web Crypto, z. B. ECDSA/ECDH P-256). Der private Schlüssel bleibt in einer passwortgeschützten Datei auf dem Dienstgerät. Der öffentliche Schlüssel steckt in der Aufgabe. Das bringt drei Dinge:
-       - Die **Vorlage ist signiert**. Schüler können den Ausgangszustand nicht unbemerkt ändern, also z. B. eigenen Code nicht als „Vorlage“ tarnen.
-       - Der **Verlauf in der Abgabe-ZIP wird für die Lehrkraft verschlüsselt**. Wird eine ZIP unter Schülern weitergegeben, bleibt der Verlauf für andere unlesbar und kann nicht gezielt bearbeitet werden. Die Schülerin oder der Schüler sieht den eigenen Verlauf trotzdem in der App (Transparenz, 43.1).
-       - Die Ergebnisse einer Prüfung können als signierter Bericht gespeichert werden.
+    1. ~~Eigene Seite `lehrer.html` im Repo und zusätzlich als **einzelne HTML-Datei zum Herunterladen**, die per Doppelklick ohne Internet läuft.~~ (erledigt; die Einzeldatei baut `node tools/lehrer-einzeldatei.js`.) Prüfansicht (40) und Prüfung des Endstands (41) liegen hier, **nicht** in der Schüler-App; der Abgabenvergleich (42) kommt später dazu.
+    2. ~~Datenschutz: Die ZIPs werden nur im Browser der Lehrkraft geöffnet. Sie werden nicht hochgeladen, nicht im Speicher der Schüler-App abgelegt und beim Schließen verworfen.~~ (erledigt) **Offen:** Prüfsitzung (Notizen, Ergebnisse) als Datei speichern.
+    3. Sammelimport: ~~mehrere ZIPs auf einmal (Auswahl oder Hineinziehen); Übersicht mit Ampel (Verlauf vorhanden, entschlüsselt, Endstand passt, Anteil von außen eingefügt) und Sortieren~~ (erledigt). **Offen:** einen ganzen Ordner oder eine Sammel-ZIP laden; Spalte „Ähnlichkeit mit anderen“ (mit 42).
+    4. Aufgabe vorbereiten: ~~Projekt-Link der Vorlage einfügen, Name der Aufgabe, daraus Aufgaben-Link mit `?abgabe=1`, Aufgabenname und öffentlichem Schlüssel, dazu QR-Code~~ (erledigt). **Offen:** Abgabefrist, Aufgaben-ID und eine Start-ZIP statt Link.
+    5. Schlüssel der Lehrkraft (erledigt bis auf die Signaturen): Das Werkzeug erzeugt einmalig ein Schlüsselpaar (Web Crypto, z. B. ECDSA/ECDH P-256). Der private Schlüssel bleibt in einer passwortgeschützten Datei auf dem Dienstgerät. Der öffentliche Schlüssel steckt in der Aufgabe. Das bringt drei Dinge:
+       - ~~Das Werkzeug erzeugt das Schlüsselpaar (ECDH P-256); der private Schlüssel liegt als passwortgeschützte Datei (PBKDF2 + AES-GCM) auf dem Dienstgerät, nie im Repository.~~ (erledigt)
+       - **Offen:** Die **Vorlage ist signiert**. Schüler können den Ausgangszustand nicht unbemerkt ändern, also z. B. eigenen Code nicht als „Vorlage“ tarnen.
+       - ~~Der **Verlauf in der Abgabe-ZIP wird für die Lehrkraft verschlüsselt**.~~ (erledigt) Wird eine ZIP unter Schülern weitergegeben, bleibt der Verlauf für andere unlesbar und kann nicht gezielt bearbeitet werden. Die Schülerin oder der Schüler sieht den eigenen Verlauf trotzdem in der App (Transparenz, 43.1).
+       - **Offen:** Die Ergebnisse einer Prüfung können als signierter Bericht gespeichert werden.
     6. **Grenzen ehrlich benennen:** Die Schüler-App läuft vollständig auf dem Gerät des Schülers. Was sie verschlüsselt oder mit einer Prüfsumme versieht, könnte ein technisch versierter Schüler im Prinzip auch selbst erzeugen, also einen erfundenen Verlauf mit dem öffentlichen Schlüssel verschlüsseln. Ein geheimer Schlüssel in der Schüler-App wäre auslesbar und damit nutzlos. Verschlüsselung und Signatur heben die Hürde deutlich und schützen vor Weitergabe und einfachem Herumbasteln, garantieren aber keine Fälschungssicherheit. Die wirksamste Prüfung ohne Server bleibt das Nachspielen gegen den Endstand (41.2) zusammen mit dem Gespräch. Wirklich fälschungssicher wäre erst eine Abgabe mit Zeitstempel an einen Server der Schule, was als spätere Option denkbar ist.
     7. „Verborgen“ heißt dabei: nicht in der Schüler-App verlinkt und nicht über deren Menüs erreichbar. Geheim muss das Werkzeug selbst nicht sein, denn es enthält keine Schülerdaten und ohne den privaten Schlüssel der Lehrkraft entschlüsselt es nichts.
 
@@ -142,9 +145,19 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 4. ~~**5 und 6**~~, ~~Stufe B (12 bis 14)~~, ~~Stufe C (16 bis 19)~~, ~~Stufe D (20 bis 24)~~ und ~~Stufe F (29 bis 36)~~ (erledigt).
 5. **7 JUnit**.
 6. ~~**25 Projekt per Link teilen**, 26 und 27~~ sowie ~~30.6 und 34.5~~ (erledigt, Pull Request #14).
-7. **Stufe G** in der dort genannten Reihenfolge (43 und 37 zuerst).
+7. **Stufe G**: Grundgerüst mit Verschlüsselung gebaut (offener Pull Request). Als Nächstes 42 (Abgabenvergleich) und die signierte Vorlage aus 44.5, dann der Ausbau der Prüfansicht (40.2, 40.3).
 
 ## Erledigt
+
+Pull Request „Stufe G: Entstehungsverlauf, verschlüsselt für die Lehrkraft“ (noch nicht gemergt, 29.11.2026):
+
+- **Aufzeichnung (37, 38, 39):** Neue Datei `verlauf.js`. Ein Aufgaben-Link `index.html?abgabe=1&a=<Aufgabe>&k=<öffentlicher Schlüssel>#p=…` öffnet die Vorlage als eigenes Projekt und schaltet die Aufzeichnung ein; ohne `#p=` beginnt die Aufgabe mit einem leeren Projekt. Selbst einschalten geht über „Projekt ▾ → Entstehung aufzeichnen …“. Aufgezeichnet werden Änderungen als kompakte Schritte (Position, gelöschter und neuer Text, Zeit; Tippen gebündelt), neue, entfernte und umbenannte Klassen, Einfügen und Hineinziehen mit Herkunft (aus dem eigenen Projekt per Fingerabdruck beim Kopieren, aus der Vorlage, von außen) und Text, Import von `.java`-Dateien und Übernahmen aus anderen Projekten, Übersetzen mit Ergebnis, Methodenaufrufe und Direkteingabe, Öffnen von Klassen, Sitzungen. Der Verlauf liegt je Projekt im Browser und kommt als `werkbank-verlauf.json` in die ZIP (BlueJ ignoriert die Datei). Beim Import einer solchen ZIP läuft die Aufzeichnung weiter, die früheren Teile bleiben unverändert. „Kopie speichern unter“ nimmt den Verlauf mit.
+- **Über mehrere Stunden (39.4):** ZIP am Ende der Stunde speichern, in der nächsten Stunde wieder importieren und weiterarbeiten: Die früheren Teile bleiben unverändert verschlüsselt in der ZIP, jede neue Stunde kommt als eigener Teil dazu. Er beginnt mit dem Endstand der vorigen Stunde und trägt (verschlüsselt) die SHA-256-Prüfsumme des vorigen Teils. Die Lehrerversion hängt alle Teile zu einem Zeitraffer zusammen und meldet, wenn ein Teil fehlt, ausgetauscht wurde oder der Code zwischen zwei Stunden außerhalb der Werkbank geändert wurde.
+- **Verschlüsselung (44.5):** Jeder Teil wird hybrid verschlüsselt (frisches ECDH-P-256-Schlüsselpaar, HKDF-SHA-256, AES-256-GCM, vorher komprimiert). Nur der private Schlüssel der Lehrkraft öffnet ihn; jede Änderung am verschlüsselten Teil fällt auf. Der private Schlüssel entsteht in der Lehrerversion und liegt als passwortgeschützte Datei `werkbank-lehrerschluessel-XXXX-XXXX.json` beim Lehrer (PBKDF2-SHA-256 mit 310 000 Runden, AES-GCM), nie im Repository. Grenze wie in 44.6: Mit dem öffentlichen Schlüssel ließe sich auch ein erfundener Verlauf verschlüsseln.
+- **Transparenz (43):** Rote Anzeige „● Verlauf wird aufgezeichnet“ in der Kopfzeile (im Touch-Modus 44 px hoch); Antippen zeigt, was gespeichert wird, ob und für welchen Schlüssel verschlüsselt wird, Kennzahlen und den eigenen Verlauf. Dort lassen sich der Verlauf löschen und die Aufzeichnung beenden; beides steht danach in der Abgabe. Kurzer Text in der Hilfe.
+- **Lehrerversion (40, 41, 44):** Neue Seite `lehrer.html` (in der Schüler-App nicht verlinkt; auch als Einzeldatei über `node tools/lehrer-einzeldatei.js`). Schlüsselpaar erzeugen bzw. Schlüsseldatei mit Passwort öffnen (bleibt nur im Speicher der Seite), Aufgaben-Link mit QR-Code bauen, Abgabe-ZIPs laden (mehrere, auch per Hineinziehen). Übersicht mit Ampel und Sortierung; Detailansicht mit Prüfungen (entschlüsselt und unverändert, Teile lückenlos, nachgespielter Verlauf ergibt genau die `.java`-Dateien, Verlauf gelöscht oder Aufzeichnung beendet, Vorlage als Anfang), Zusammenfassung, größte Einfügungen von außen mit Text, Zeitleiste mit Abspielen und Liste aller Schritte; druckbar.
+- **Service Worker:** liefert `lehrer.html` als eigene Seite aus (vorher wurde jeder Seitenaufruf mit `index.html` beantwortet) und hält auch sie offline bereit (Zwischenspeicher `werkbank-v3`).
+- Dazu: Tests `tests/verlauf.js` (49 Prüfungen: Verschlüsselung, Schlüsseldatei, Aufzeichnung, Nachspielen, Import über zwei Geräte) und `tests/verlauf-browser.js` (33 Prüfungen: Lehrerversion → Aufgaben-Link → Schüler tippt und fügt ein → ZIP → Prüfung, dazu geänderter Code, manipulierter Verlauf, ZIP ohne Verlauf, falsches Passwort, Weiterarbeiten in der nächsten Stunde, fehlender früherer Teil, iPad).
 
 Gemergt am 29.11.2026 (Pull Request #14, Punkt 2.3, Rest von Stufe E und Rest von Stufe F):
 
