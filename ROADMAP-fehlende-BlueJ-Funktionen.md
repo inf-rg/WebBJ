@@ -1,6 +1,6 @@
 # Java-Werkbank: Was im Vergleich zu BlueJ noch fehlt
 
-Stand: 29.11.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F), #12 (Debugger, Punkt 3 und 32.4) und #14 (2.3 Zurücksetzen, Rest von Stufe E und F) sowie dem offenen Pull Request für Stufe G (Grundgerüst mit verschlüsseltem Verlauf) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
+Stand: 29.11.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F), #12 (Debugger, Punkt 3 und 32.4) und #14 (2.3 Zurücksetzen, Rest von Stufe E und F) sowie dem offenen Pull Request #15 für Stufe G (Grundgerüst mit verschlüsseltem Verlauf) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
 
 **Aufwand:** S = eine kurze Sitzung · M = ein bis zwei Sitzungen · L = mehrere Sitzungen · XL = größeres Vorhaben über viele Sitzungen.
 **Nutzen:** ★★★ fast jede Unterrichtsstunde · ★★ regelmäßig · ★ gelegentlich / Oberstufe.
@@ -74,7 +74,7 @@ Erledigt (Punkte 29 bis 36, siehe unten; 30.6 und 34.5 mit Pull Request #14). Ve
 
 Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Code entstanden ist: getippt, aus dem eigenen Projekt umkopiert oder von außen eingefügt (Mitschüler, Internet, KI). Alles läuft wie bisher ohne Server. Der Verlauf liegt im Browser und wird als zusätzliche Datei (z. B. `werkbank-verlauf.json`) in die ZIP gepackt. BlueJ ignoriert diese Datei, die ZIP bleibt also mit BlueJ kompatibel.
 
-**Stand:** Das Grundgerüst ist gebaut (Pull Request „Stufe G: Entstehungsverlauf, verschlüsselt für die Lehrkraft“, siehe unten unter „Erledigt“): Aufzeichnung, Einfügen mit Herkunft, Verlauf in der ZIP, Verschlüsselung mit dem Schlüssel der Lehrkraft und die Lehrerversion `lehrer.html` mit Nachspielen gegen den Endstand. Durchgestrichen ist, was damit erledigt ist; der Rest steht weiter als offen da.
+**Stand:** Das Grundgerüst ist gebaut (Pull Request #15, siehe unten unter „Erledigt“): Aufzeichnung, Einfügen mit Herkunft, Verlauf in der ZIP, Verschlüsselung mit dem Schlüssel der Lehrkraft und die Lehrerversion `lehrer.html` mit Nachspielen gegen den Endstand. Durchgestrichen ist, was damit erledigt ist; der Rest steht weiter als offen da.
 
 **Grundsatz:** Die Werkzeuge liefern **Hinweise für ein Gespräch, keine Beweise**. Wer KI-Code von einem zweiten Bildschirm abtippt, erzeugt einen unauffälligen Verlauf. Und ein Schüler, der viel einfügt, kann das aus guten Gründen tun, etwa beim Umbauen des eigenen Codes oder mit Vorlagen der Lehrkraft.
 
@@ -145,11 +145,11 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 4. ~~**5 und 6**~~, ~~Stufe B (12 bis 14)~~, ~~Stufe C (16 bis 19)~~, ~~Stufe D (20 bis 24)~~ und ~~Stufe F (29 bis 36)~~ (erledigt).
 5. **7 JUnit**.
 6. ~~**25 Projekt per Link teilen**, 26 und 27~~ sowie ~~30.6 und 34.5~~ (erledigt, Pull Request #14).
-7. **Stufe G**: Grundgerüst mit Verschlüsselung gebaut (offener Pull Request). Als Nächstes 42 (Abgabenvergleich) und die signierte Vorlage aus 44.5, dann der Ausbau der Prüfansicht (40.2, 40.3).
+7. **Stufe G**: Grundgerüst mit Verschlüsselung gebaut (Pull Request #15). Als Nächstes 42 (Abgabenvergleich) und die signierte Vorlage aus 44.5, dann der Ausbau der Prüfansicht (40.2, 40.3).
 
 ## Erledigt
 
-Pull Request „Stufe G: Entstehungsverlauf, verschlüsselt für die Lehrkraft“ (noch nicht gemergt, 29.11.2026):
+Pull Request #15 (Stufe G: Entstehungsverlauf, verschlüsselt für die Lehrkraft; noch nicht gemergt, 29.11.2026):
 
 - **Aufzeichnung (37, 38, 39):** Neue Datei `verlauf.js`. Ein Aufgaben-Link `index.html?abgabe=1&a=<Aufgabe>&k=<öffentlicher Schlüssel>#p=…` öffnet die Vorlage als eigenes Projekt und schaltet die Aufzeichnung ein; ohne `#p=` beginnt die Aufgabe mit einem leeren Projekt. Selbst einschalten geht über „Projekt ▾ → Entstehung aufzeichnen …“. Aufgezeichnet werden Änderungen als kompakte Schritte (Position, gelöschter und neuer Text, Zeit; Tippen gebündelt), neue, entfernte und umbenannte Klassen, Einfügen und Hineinziehen mit Herkunft (aus dem eigenen Projekt per Fingerabdruck beim Kopieren, aus der Vorlage, von außen) und Text, Import von `.java`-Dateien und Übernahmen aus anderen Projekten, Übersetzen mit Ergebnis, Methodenaufrufe und Direkteingabe, Öffnen von Klassen, Sitzungen. Der Verlauf liegt je Projekt im Browser und kommt als `werkbank-verlauf.json` in die ZIP (BlueJ ignoriert die Datei). Beim Import einer solchen ZIP läuft die Aufzeichnung weiter, die früheren Teile bleiben unverändert. „Kopie speichern unter“ nimmt den Verlauf mit.
 - **Über mehrere Stunden (39.4):** ZIP am Ende der Stunde speichern, in der nächsten Stunde wieder importieren und weiterarbeiten: Die früheren Teile bleiben unverändert verschlüsselt in der ZIP, jede neue Stunde kommt als eigener Teil dazu. Er beginnt mit dem Endstand der vorigen Stunde und trägt (verschlüsselt) die SHA-256-Prüfsumme des vorigen Teils. Die Lehrerversion hängt alle Teile zu einem Zeitraffer zusammen und meldet, wenn ein Teil fehlt, ausgetauscht wurde oder der Code zwischen zwei Stunden außerhalb der Werkbank geändert wurde.
