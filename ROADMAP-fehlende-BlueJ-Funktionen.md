@@ -1,6 +1,6 @@
 # Java-Werkbank: Was im Vergleich zu BlueJ noch fehlt
 
-Stand: 29.11.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F) und #12 (Debugger, Punkt 3 und 32.4) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
+Stand: 29.11.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F), #12 (Debugger, Punkt 3 und 32.4) und #14 (2.3 Zurücksetzen, Rest von Stufe E und F) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
 
 **Aufwand:** S = eine kurze Sitzung · M = ein bis zwei Sitzungen · L = mehrere Sitzungen · XL = größeres Vorhaben über viele Sitzungen.
 **Nutzen:** ★★★ fast jede Unterrichtsstunde · ★★ regelmäßig · ★ gelegentlich / Oberstufe.
@@ -9,7 +9,7 @@ Stand: 29.11.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F) und #12 (D
 
 Klassendiagramm mit automatischen Pfeilen, Editor mit Zeilennummern, Hervorhebung, Einrücken und deutschen Fehlermeldungen, Objektleiste (Methoden aufrufen, auch geerbte, Inspizieren, Klassenvariablen), Direkteingabe (Codepad) mit Verlauf, Ergebnis auf die Objektleiste legen, Generics-Syntax, `enum`, Ausnahmen, `printf`/`String.format`, `ArrayList`/`HashMap`/`HashSet`/`TreeMap`/`LinkedList`, Speichern im Browser, ZIP-Austausch mit echtem BlueJ, APLU-Turtle/GPanel mit Maus, Tastatur, Bildern und Klängen, Terminalfenster, innere/anonyme Klassen und Lambdas, Pakete, Swing, Editor mit Bereichsfärbung, Dokumentationsansicht und Codevervollständigung, Bedienung auf Schüler-iPads und Web-App für den Home-Bildschirm, Debugger mit Haltepunkten, Schritten, Aufrufliste und Variablen.
 
-**Noch offen in Kürze:** 2.3 Zurücksetzen, 7 JUnit, Stufe E (25–27), Stufe G (37–44) und einige Restpunkte aus Stufe F.
+**Noch offen in Kürze:** 7 JUnit, Stufe G (37–44) und die Prüfungen aus Stufe F, die nur auf echten Geräten gehen.
 
 ## Der wichtigste Umbau vorab
 
@@ -22,7 +22,7 @@ Erledigt (Punkt 1, siehe unten): Der Interpreter kann jetzt **pausieren und weit
 2. **Laufanzeige und „Programm beenden“** (S–M, ★★★) – BlueJ: „Virtuelle Maschine zurücksetzen“, gestreifte Laufanzeige
    1. ~~Anzeige „läuft …“ während der Ausführung.~~ (mit Punkt 1 erledigt)
    2. ~~Knopf „Beenden“ statt Abbruch nach 20 Mio. Schritten.~~ (mit Punkt 1 erledigt)
-   3. „Zurücksetzen“: Objektleiste leeren, statische Variablen neu initialisieren.
+   3. ~~„Zurücksetzen“: Objektleiste leeren, statische Variablen neu initialisieren.~~ (erledigt mit Pull Request #14, siehe unten)
 
 3. ~~**Debugger**~~ (erledigt mit Pull Request #12, siehe unten)
 
@@ -53,19 +53,19 @@ Erledigt (Punkte 20 bis 24, siehe unten).
 
 ## Stufe E: Rund um den Unterricht (BlueJ hat das nicht, im Browser aber naheliegend)
 
-25. **Projekt per Link teilen** (M): Projekt in die URL kodieren, damit Schülerinnen und Schüler eine Aufgabe mit einem Klick öffnen.
-26. **Drucken/PDF** von Quelltext und Klassendiagramm (S–M, BlueJ kann das auch).
-27. **Mehrere Projekte gleichzeitig / Klasse aus anderem Projekt übernehmen** (S–M).
+25. ~~**Projekt per Link teilen**~~ (erledigt mit Pull Request #14, siehe unten)
+26. ~~**Drucken/PDF**~~ (erledigt mit Pull Request #14, siehe unten)
+27. ~~**Mehrere Projekte gleichzeitig / Klasse aus anderem Projekt übernehmen**~~ (erledigt mit Pull Request #14, siehe unten)
 28. ~~**Tablet-Bedienung**~~ (erledigt mit Stufe F, Punkte 29 bis 36, siehe unten)
 
-Punkt 25 ist Voraussetzung für 34.5 (QR-Code) und für Aufgaben-Links mit `?abgabe=1` in Stufe G (37.1, 44.4).
+Stufe E ist damit erledigt. Der Projekt-Link aus Punkt 25 (`#p=…`) ist die Grundlage für die Aufgaben-Links mit `?abgabe=1` in Stufe G (37.1, 44.4).
 
 ## Stufe F: Schüler-iPads (Touch-Bedienung)
 
-Erledigt (Punkte 29 bis 36, siehe unten). Verfeinert Punkt 28. Noch offen:
+Erledigt (Punkte 29 bis 36, siehe unten; 30.6 und 34.5 mit Pull Request #14). Verfeinert Punkt 28. Noch offen:
 
-- 30.6 Trennlinie zwischen Arbeitsbereich und unterem Bereich mit dem Finger verschiebbar (optional).
-- 34.5 QR-Code zum Projekt-Link, damit die Klasse eine Aufgabe vom Beamer direkt aufs iPad holt (wartet auf Punkt 25).
+- ~~30.6 Trennlinie zwischen Arbeitsbereich und unterem Bereich mit dem Finger verschiebbar~~ (erledigt mit Pull Request #14).
+- ~~34.5 QR-Code zum Projekt-Link, damit die Klasse eine Aufgabe vom Beamer direkt aufs iPad holt~~ (erledigt mit Pull Request #14).
 - Nur auf echten Geräten prüfbar (Checkliste im README): 30.4 Split View/Slide Over, 32.5 Lupe und Auswahlgriffe von iPadOS über der Hervorhebung, 33.6 Fingertipp und Apple Pencil als Mausklick, 34.3 ZIP mit der Dateien-App (iCloud, OneDrive, Schulserver), 36.1 Gerätecheckliste.
 
 ---
@@ -137,14 +137,24 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 ## Vorschlag für die Reihenfolge
 
 1. ~~Schnelle Erfolge ohne Umbau~~ (8, 9, 10, 11, 15 und 20 sind erledigt).
-2. ~~Der Umbau **1**~~ und ~~**4**~~ (erledigt), jetzt **2.3** Zurücksetzen.
+2. ~~Der Umbau **1**~~, ~~**4**~~ und ~~**2.3** Zurücksetzen~~ (erledigt, 2.3 mit Pull Request #14).
 3. ~~**3 Debugger** mit 32.4~~ (erledigt, Pull Request #12).
 4. ~~**5 und 6**~~, ~~Stufe B (12 bis 14)~~, ~~Stufe C (16 bis 19)~~, ~~Stufe D (20 bis 24)~~ und ~~Stufe F (29 bis 36)~~ (erledigt).
 5. **7 JUnit**.
-6. **25 Projekt per Link teilen** (macht 34.5 und die Aufgaben-Links in Stufe G möglich), dann 26 und 27.
+6. ~~**25 Projekt per Link teilen**, 26 und 27~~ sowie ~~30.6 und 34.5~~ (erledigt, Pull Request #14).
 7. **Stufe G** in der dort genannten Reihenfolge (43 und 37 zuerst).
 
 ## Erledigt
+
+Gemergt am 29.11.2026 (Pull Request #14, Punkt 2.3, Rest von Stufe E und Rest von Stufe F):
+
+- **Punkt 2.3:** **Zurücksetzen** wie „Virtuelle Maschine zurücksetzen“ in BlueJ – Knopf „⟲ Zurücksetzen“ an der Objektleiste und „Projekt ▾ → Zurücksetzen“: beendet ein laufendes Programm (auch im Debugger), hält Swing-Timer an, schließt Grafik- und Swing-Fenster, leert Objektleiste und Direkteingabe-Variablen; statische Variablen, static-Blöcke und enum-Konstanten werden beim nächsten Zugriff neu initialisiert. Die Klassen bleiben übersetzt, das Terminal bleibt stehen (mit Hinweiszeile).
+- **Punkt 25:** **Projekt per Link teilen** – „Projekt ▾ → Link zum Projekt / QR-Code …“: das ganze Projekt steht gepackt im Link hinter `#p=` (deflate-raw, Base64url, neue Datei `share.js`), kein Server und keine Anmeldung nötig; Bilder und Klänge wahlweise mit. Wer den Link öffnet, bekommt eine eigene Kopie unter „Meine Projekte“; beim zweiten Öffnen desselben Links geht es mit der eigenen Fassung weiter (Fingerabdruck des Links im Projekt). Kopieren, „Teilen …“ über das Teilen-Menü des Geräts, Warnung bei Links über 2000 Zeichen und bei als Datei geöffneter Werkbank. `?bedienung=` wird nicht mitgegeben.
+- **Punkt 26:** **Drucken/PDF** – „Projekt ▾ → Drucken / als PDF …“, `Strg+P` und „Bearbeiten ▾ → Drucken“ im Editor: Klassendiagramm des angezeigten Pakets (auf die Seite eingepasst) und Quelltext ausgewählter Klassen mit Zeilennummern, wahlweise farbig, jede Klasse auf eigener Seite, Name in der Kopfzeile; immer helles Design. Auch das Drucken über das Browsermenü liefert diese Seiten statt der Oberfläche.
+- **Punkt 27:** **Klasse aus anderem Projekt übernehmen** (mit Paket und den Bildern/Klängen, die im Quelltext vorkommen; gleichnamige Klassen nur nach ausdrücklichem Anhaken ersetzen) und **mehrere Projekte gleichzeitig**: „Neuer Tab“ in „Meine Projekte“, jedes Tab behält sein Projekt beim Neuladen, Warnung, wenn dasselbe Projekt in zwei Tabs offen ist.
+- **Punkt 30.6:** **Verschiebbare Trennlinie** zwischen Arbeitsbereich und unterer Leiste mit Maus, Finger oder Pfeiltasten (im Touch-Modus 28 px hohe Griffleiste), Doppelklick/Doppeltipp stellt den Standard her; im schmalen Hochformat ändert sie die Diagrammhöhe. Die Höhe wird in den Einstellungen gemerkt.
+- **Punkt 34.5:** **QR-Code** zum Projekt-Link, eigener Erzeuger ohne fremde Bibliothek (neue Datei `qr.js`, Versionen 1 bis 40), Vollbild für den Beamer, als SVG speicherbar. Grenze: höchstens 2953 Zeichen; gut scanbar sind etwa 1200 (das Beispiel „Bankkonto“ mit allen Javadoc-Kommentaren ergibt schon Version 32).
+- Dazu: Tests `tests/zuruecksetzen.js` (12 Prüfungen), `tests/stufe-e.js` (51 Prüfungen im Browser mit Maus und im emulierten iPad) und `tests/qr.js` (68 QR-Codes, mit dem unabhängigen Decoder jsQR eingelesen); README mit neuen Punkten für die Geräte-Checkliste.
 
 Gemergt am 29.11.2026 (Pull Request #12, Debugger, Punkt 3 und 32.4):
 

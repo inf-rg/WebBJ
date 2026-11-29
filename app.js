@@ -48,7 +48,7 @@ S.padEnv = new Env(S.benchEnv);
 let uid = 1; const newId = () => 'c' + Date.now().toString(36) + (uid++);
 
 const LIB = 'javawerkbank.library.v1';
-function projectData() { return { id: S.project.id, name: S.project.name, savedAt: Date.now(), classes: S.project.classes.map(c => ({ id: c.id, name: c.name, pkg: c.pkg || '', code: c.code, x: c.x, y: c.y, ...(c.bp && c.bp.length ? { bp: [...c.bp] } : {}) })), pkgs: { ...(S.project.pkgs || {}) }, files: (S.project.files || []).map(f => ({ ...f })), notes: (S.project.notes || []).map(n => ({ ...n })), readme: S.project.readme || '', readmePos: S.project.readmePos ? { ...S.project.readmePos } : null }; }
+function projectData() { return { id: S.project.id, name: S.project.name, savedAt: Date.now(), classes: S.project.classes.map(c => ({ id: c.id, name: c.name, pkg: c.pkg || '', code: c.code, x: c.x, y: c.y, ...(c.bp && c.bp.length ? { bp: [...c.bp] } : {}) })), pkgs: { ...(S.project.pkgs || {}) }, files: (S.project.files || []).map(f => ({ ...f })), notes: (S.project.notes || []).map(n => ({ ...n })), readme: S.project.readme || '', readmePos: S.project.readmePos ? { ...S.project.readmePos } : null, ...(S.project.src ? { src: S.project.src } : {}) }; }
 function readLib() { try { const l = JSON.parse(localStorage.getItem(LIB) || 'null'); if (l && l.projects) return l; } catch (e) { } return { projects: {} }; }
 function writeLib(l) { try { localStorage.setItem(LIB, JSON.stringify(l)); return true; } catch (e) { return false; } }
 let quotaWarned = false;
@@ -1512,6 +1512,8 @@ $('edMenu').addEventListener('click', () => {
     { label: 'Alle Haltepunkte entfernen', plain: true, action: clearAllBreakpoints },
     { label: 'Debugger anzeigen', plain: true, action: showDbgWin },
     { sep: true },
+    { label: 'Drucken / als PDF …   Strg+P', plain: true, action: () => printDialog({ only: S.editing }) },
+    { sep: true },
     { label: 'Schrift größer   Strg++', plain: true, action: () => changeFontSize(1) },
     { label: 'Schrift kleiner   Strg+−', plain: true, action: () => changeFontSize(-1) },
     { label: (SET.scopes ? 'Bereichsfärbung ausschalten' : 'Bereichsfärbung einschalten'), plain: true, action: () => { SET.scopes = !SET.scopes; applySettings(true); } },
@@ -1748,7 +1750,7 @@ function removeClass(id) {
 
 // ------------------------------------------------------------ Projekte
 function loadProject(p, { benchFrom } = {}) {
-  S.project = { id: p.id || ('p' + newId()), name: p.name, classes: p.classes.map(c => ({ id: c.id || newId(), name: c.name, pkg: c.pkg ?? (quickInfo(c.code).pkg || ''), code: c.code, x: c.x ?? 40, y: c.y ?? 40, ...(Array.isArray(c.bp) && c.bp.length ? { bp: c.bp.filter(n => n > 0) } : {}) })), pkgs: { ...(p.pkgs || {}) }, files: (p.files || []).map(f => ({ ...f })), notes: (p.notes || []).map(n => ({ id: n.id || newId(), pkg: n.pkg || '', x: n.x ?? 40, y: n.y ?? 40, w: n.w || 180, text: n.text || '' })), readme: p.readme || '', readmePos: p.readmePos || null };
+  S.project = { id: p.id || ('p' + newId()), name: p.name, classes: p.classes.map(c => ({ id: c.id || newId(), name: c.name, pkg: c.pkg ?? (quickInfo(c.code).pkg || ''), code: c.code, x: c.x ?? 40, y: c.y ?? 40, ...(Array.isArray(c.bp) && c.bp.length ? { bp: c.bp.filter(n => n > 0) } : {}) })), pkgs: { ...(p.pkgs || {}) }, files: (p.files || []).map(f => ({ ...f })), notes: (p.notes || []).map(n => ({ id: n.id || newId(), pkg: n.pkg || '', x: n.x ?? 40, y: n.y ?? 40, w: n.w || 180, text: n.text || '' })), readme: p.readme || '', readmePos: p.readmePos || null, ...(p.src ? { src: p.src } : {}) };
   S.curPkg = '';
   preloadAssets();
   S.status = {}; S.info = {}; S.editing = null; $('editorPane').hidden = true;
@@ -1756,7 +1758,7 @@ function loadProject(p, { benchFrom } = {}) {
   syncBreakpoints();
   clearBench();
   $('projName').textContent = '· ' + p.name;
-  save();
+  save(); tabAnnounce();
   const ok = compileAll({ silent: true });
   if (ok && benchFrom) {
     for (const b of benchFrom) { const r = rt.evalSnippet(b.expr, S.padEnv); if (r.ok && r.value) addBench(b.name, r.value); }
@@ -1775,7 +1777,10 @@ function projectMenu() {
   items.push({ label: 'Projektbeschreibung (README) …', plain: true, action: readmeDialog });
   items.push({ label: 'Neue Notiz im Diagramm', plain: true, action: () => addNote() });
   items.push({ label: 'Zurücksetzen (Objekte und Klassenvariablen)', plain: true, title: 'Wie „Virtuelle Maschine zurücksetzen“ in BlueJ: beendet ein laufendes Programm, leert die Objektleiste und initialisiert statische Variablen neu', action: resetMachine });
-  items.push({ header: 'Datei' });
+  items.push({ label: 'Klasse aus anderem Projekt übernehmen …', plain: true, action: importClassDialog });
+  items.push({ header: 'Datei und Weitergeben' });
+  items.push({ label: 'Link zum Projekt / QR-Code …', plain: true, action: linkDialog });
+  items.push({ label: 'Drucken / als PDF …', plain: true, action: () => printDialog() });
   items.push({ label: 'Als ZIP herunterladen', plain: true, action: exportZip });
   if (canShareFiles()) items.push({ label: 'Teilen … (AirDrop, Teams, Moodle)', plain: true, action: shareZip });
   items.push({ label: 'ZIP- oder .java-Dateien importieren …', plain: true, action: () => $('fileInput').click() });
@@ -1854,12 +1859,258 @@ function libraryDialog() {
         if (pr.id === S.project.id) { const rest = Object.values(l.projects).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0)); if (rest.length) loadProject(rest[0]); else loadProject({ name: 'Neues Projekt', classes: [] }); }
         render();
       });
-      row.append(open, del); list.appendChild(row);
+      const tab = document.createElement('button'); tab.type = 'button'; tab.className = 'btn small ghost'; tab.textContent = 'Neuer Tab'; tab.title = 'In einem neuen Browser-Tab öffnen (zwei Projekte gleichzeitig)';
+      tab.addEventListener('click', () => { ctl.close(); openInNewTab(pr.id); });
+      row.append(open, tab, del); list.appendChild(row);
     }
   };
   render();
   ctl = openModal({ title: 'Meine Projekte', body: wrap, wide: true, actions: [{ label: 'Neues Projekt', action: () => { newProjectDialog(); } }, { label: 'Schließen', primary: true }] });
 }
+
+// ---- Projekt per Link teilen (Punkt 25) und QR-Code (Punkt 34.5)
+// Der Link enthält das ganze Projekt hinter „#p=“ (siehe share.js); wer ihn öffnet, bekommt eine
+// eigene Kopie in „Meine Projekte“. Öffnet man denselben Link noch einmal, geht es mit der
+// eigenen Fassung weiter (erkannt am Fingerabdruck der Link-Daten in project.src).
+const LINK_WARN = 2000;      // ab hier kürzen manche Programme (Teams, Moodle, E-Mail) Links
+const QR_EASY = 1200;        // bis hier lässt sich der QR-Code auch vom Beamer gut abscannen
+// Adresse der Werkbank ohne #… und ohne ?bedienung= (das Gerät, das den Link öffnet, entscheidet selbst)
+const hereUrl = () => location.href.replace(/#.*$/, '');
+function appUrl() { const u = new URL(location.href); u.hash = ''; u.searchParams.delete('bedienung'); return u.href.replace(/#$/, ''); }
+async function projectLink(withFiles) { syncEditor(); save(); return appUrl() + '#p=' + await WBShare.encode(projectData(), { files: withFiles }); }
+function fileBytes(files) { return (files || []).reduce((n, f) => n + Math.round((f.data.length - f.data.indexOf(',') - 1) * 0.75), 0); }
+const kb = (n) => (n < 1024 ? n + ' Byte' : (n / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' KB');
+function linkDialog() {
+  const files = S.project.files || [], fb = fileBytes(files);
+  const wrap = document.createElement('div'); wrap.style.display = 'contents';
+  wrap.innerHTML = `<p class="doc" style="margin:0">Wer den Link öffnet, bekommt eine eigene Kopie dieses Projekts – ohne Anmeldung und ohne Server: Der ganze Quelltext steckt im Link selbst. Spätere Änderungen hier ändern den Link nicht mehr; dafür einfach einen neuen erzeugen.</p>
+    ${files.length ? `<label class="chk lk-files"><input type="checkbox" id="lkFiles"${fb <= 30 * 1024 ? ' checked' : ''}> Bilder und Klänge mitnehmen (${files.length} Datei${files.length === 1 ? '' : 'en'}, ${kb(fb)})</label>` : ''}
+    ${location.protocol === 'file:' ? '<p class="lk-warn">Die Werkbank ist gerade als Datei geöffnet. Der Link funktioniert nur auf diesem Gerät. Für die Klasse die Werkbank über GitHub Pages oder den Schulserver öffnen.</p>' : ''}
+    <input id="lkUrl" class="lk-url" readonly aria-label="Link zum Projekt" spellcheck="false">
+    <p class="lk-info" id="lkInfo" role="status"></p>`;
+  const url = wrap.querySelector('#lkUrl'), info = wrap.querySelector('#lkInfo'), cb = wrap.querySelector('#lkFiles');
+  let link = '';
+  const update = async () => {
+    link = await projectLink(cb ? cb.checked : false); url.value = link;
+    const n = link.length, cap = WBQR.capacity('L');
+    info.innerHTML = `Länge: ${n.toLocaleString('de-DE')} Zeichen. ` + (n > LINK_WARN ? '<b>Sehr langer Link</b> – manche Programme (Teams, Moodle, E-Mail) schneiden ihn ab. Dann lieber die ZIP-Datei teilen' + (cb && cb.checked ? ' oder ohne Bilder und Klänge verlinken' : '') + '. ' : '') + (n > cap ? 'Für einen QR-Code ist das Projekt zu groß.' : n > QR_EASY ? 'Der QR-Code wird sehr fein; am Beamer im Vollbild zeigen.' : 'Passt gut in einen QR-Code.');
+  };
+  if (cb) cb.addEventListener('change', update);
+  const actions = [{ label: 'Schließen' }];
+  if (navigator.share) actions.push({ label: 'Teilen …', action: () => { navigator.share({ title: S.project.name, text: `Java-Projekt „${S.project.name}“ in der Java-Werkbank`, url: link }).catch(() => { }); return true; } });
+  actions.push({ label: 'QR-Code', action: () => { qrDialog(link, S.project.name); return true; } });
+  actions.push({ label: 'Link kopieren', primary: true, action: () => { copyText(link, url); return true; } });
+  openModal({ title: 'Link zum Projekt', body: wrap, wide: true, actions });
+  update().catch((e) => { info.textContent = 'Der Link konnte nicht erzeugt werden: ' + e.message; });
+  url.addEventListener('focus', () => url.select());
+}
+function copyText(text, field) {
+  const fallback = () => { if (field) { field.focus(); field.select(); } toast('Text markiert – jetzt mit Strg+C (bzw. ⌘C oder „Kopieren“) kopieren.'); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast('Link in die Zwischenablage kopiert.'), fallback); else fallback();
+}
+function qrDialog(text, title) {
+  // Fehlerkorrektur M, bei großen Projekten L (kleinerer, gröberer Code; am Beamer genügt das)
+  let qr = WBQR.encode(text, { ecl: 'M' }); if (!qr || qr.version > 25) qr = WBQR.encode(text, { ecl: 'L' }) || qr;
+  const wrap = document.createElement('div'); wrap.className = 'qr-wrap';
+  if (!qr) {
+    wrap.innerHTML = `<p style="margin:0">Das Projekt ist für einen QR-Code zu groß (${text.length.toLocaleString('de-DE')} Zeichen, höchstens ${WBQR.capacity('L').toLocaleString('de-DE')}). Lass Bilder und Klänge weg oder teile die ZIP-Datei.</p>`;
+    openModal({ title: 'QR-Code', body: wrap, actions: [{ label: 'OK', primary: true }] });
+    return;
+  }
+  const show = () => { wrap.innerHTML = `<div class="qr-img">${WBQR.svg(qr, { title: 'QR-Code zum Projekt ' + title })}</div><p class="qr-cap"><b>${esc(title)}</b><br>Mit der Kamera des iPads scannen und den Link öffnen.</p>`; };
+  show();
+  const note = document.createElement('p'); note.className = 'doc'; note.style.margin = '0';
+  note.textContent = `QR-Code Version ${qr.version} (${qr.size} × ${qr.size} Punkte, Fehlerkorrektur ${qr.ecl}).` + (text.length > QR_EASY ? ' Sehr fein: am Beamer im Vollbild zeigen, sonst lieber den Link verschicken.' : '');
+  const box = document.createElement('div'); box.style.display = 'contents'; box.append(wrap, note);
+  openModal({ title: 'QR-Code zum Projekt', body: box, actions: [
+    { label: 'Als Bild speichern', action: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([WBQR.svg(qr, { title })], { type: 'image/svg+xml' })); a.download = safeFileName(title) + '-QR.svg'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return true; } },
+    { label: 'Vollbild (Beamer)', primary: true, action: () => { qrFullscreen(qr, title); return true; } }] });
+}
+function qrFullscreen(qr, title) {
+  const el = document.createElement('div'); el.className = 'qr-full'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'QR-Code im Vollbild');
+  el.innerHTML = `<div class="qr-img">${WBQR.svg(qr, { title: 'QR-Code zum Projekt ' + title })}</div><p>${esc(title)}</p><button class="btn" type="button">Schließen</button>`;
+  const close = () => { document.removeEventListener('keydown', key, true); if (document.fullscreenElement === el && document.exitFullscreen) document.exitFullscreen().catch(() => { }); el.remove(); };
+  const key = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(); } };
+  el.querySelector('button').addEventListener('click', close);
+  el.addEventListener('click', (ev) => { if (ev.target === el) close(); });
+  document.addEventListener('keydown', key, true);
+  document.addEventListener('fullscreenchange', function f() { if (!document.fullscreenElement && el.isConnected && el.dataset.fs) { document.removeEventListener('fullscreenchange', f); close(); } });
+  document.body.appendChild(el);
+  if (el.requestFullscreen) el.requestFullscreen().then(() => { el.dataset.fs = '1'; }).catch(() => { });
+  el.querySelector('button').focus();
+}
+// Link beim Start (oder später über hashchange) öffnen
+async function openFromLink() {
+  const data = WBShare.fromHash(location.hash); if (!data) return;
+  history.replaceState(null, '', hereUrl());   // beim Neuladen nicht noch einmal fragen
+  let p;
+  try { p = await WBShare.decode(data); } catch (e) { toast('Projekt-Link: ' + e.message, true); return; }
+  const fp = WBShare.fingerprint(data);
+  const mine = Object.values(readLib().projects).filter(q => q.src === fp).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
+  const openCopy = () => { syncEditor(); save(); loadProject({ ...p, name: uniqueProjectName(p.name), src: fp }); toast(`Projekt „${S.project.name}“ aus dem Link geöffnet und unter „Meine Projekte“ gespeichert.`); };
+  if (mine && mine.id === S.project.id) { toast(`Du arbeitest schon an „${mine.name}“ aus diesem Link.`); return; }
+  if (mine) {
+    const when = mine.savedAt ? new Date(mine.savedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '';
+    const body = document.createElement('p'); body.style.margin = '0';
+    body.textContent = `Diesen Link hast du schon einmal geöffnet. Deine Fassung „${mine.name}“ (zuletzt gespeichert ${when}) liegt unter „Meine Projekte“.`;
+    openModal({ title: 'Projekt aus Link', body, actions: [{ label: 'Original neu öffnen', action: openCopy }, { label: 'Mit meiner Fassung weiterarbeiten', primary: true, action: () => { syncEditor(); save(); loadProject(mine); toast(`Projekt „${mine.name}“ geöffnet.`); } }] });
+    return;
+  }
+  openCopy();
+}
+window.addEventListener('hashchange', () => { if (WBShare.fromHash(location.hash)) openFromLink(); });
+
+// ---- Klasse aus anderem Projekt übernehmen (Punkt 27)
+function importClassDialog() {
+  syncEditor(); save();
+  const others = Object.values(readLib().projects).filter(p => p.id !== S.project.id && p.classes.length).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  if (!others.length) { toast('Es gibt kein anderes Projekt mit Klassen. Öffne zuerst ein Beispiel oder importiere ein Projekt.', true); return; }
+  const wrap = document.createElement('div'); wrap.style.display = 'contents';
+  wrap.innerHTML = `<div class="field"><label for="icProj">Aus Projekt</label><select id="icProj">${others.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${p.classes.length})</option>`).join('')}</select></div><div class="plist ic-list" id="icList"></div><p class="doc" id="icNote" style="margin:0"></p>`;
+  const sel = wrap.querySelector('#icProj'), list = wrap.querySelector('#icList'), note = wrap.querySelector('#icNote');
+  const render = () => {
+    const src = others.find(p => p.id === sel.value); list.innerHTML = '';
+    for (const c of src.classes) {
+      const clash = classByName(c.name);
+      const row = document.createElement('label'); row.className = 'prow ic-row';
+      row.innerHTML = `<input type="checkbox" value="${esc(c.id)}"${clash ? '' : ' checked'}><div class="pinfo"><b>${esc(c.name)}</b><span>${c.pkg ? 'Paket ' + esc(c.pkg) + ' · ' : ''}${c.code.split('\n').length} Zeilen${clash ? ' · <em class="ic-clash">ersetzt die vorhandene Klasse ' + esc(c.name) + '</em>' : ''}</span></div>`;
+      list.appendChild(row);
+    }
+    note.textContent = 'Die Klassen werden kopiert (das andere Projekt bleibt unverändert) und behalten ihr Paket. Bilder und Klänge, deren Dateiname im Quelltext vorkommt, kommen mit.';
+  };
+  sel.addEventListener('change', render); render();
+  openModal({ title: 'Klasse aus anderem Projekt übernehmen', body: wrap, wide: true, actions: [{ label: 'Abbrechen' }, { label: 'Übernehmen', primary: true, action: () => {
+    const src = others.find(p => p.id === sel.value);
+    const ids = [...list.querySelectorAll('input:checked')].map(i => i.value);
+    if (!ids.length) { toast('Wähle mindestens eine Klasse aus.', true); return true; }
+    const r = copyClasses(src, src.classes.filter(c => ids.includes(c.id)));
+    toast(`${r.added + r.replaced} Klasse${r.added + r.replaced === 1 ? '' : 'n'} aus „${src.name}“ übernommen${r.replaced ? ` (${r.replaced} ersetzt)` : ''}${r.files ? `, dazu ${r.files} Bild-/Klangdatei${r.files === 1 ? '' : 'en'}` : ''}. Jetzt „Übersetzen“.`);
+  } }] });
+}
+function copyClasses(src, list) {
+  const res = { added: 0, replaced: 0, files: 0 };
+  S.project.files = S.project.files || [];
+  for (const c of list) {
+    const ex = classByName(c.name);
+    if (ex) { ex.code = c.code; ex.pkg = c.pkg || ''; refreshInfo(ex); S.status[ex.id] = { dirty: true }; res.replaced++; continue; }
+    const pos = (c.pkg || '') === S.curPkg ? freeSpot() : { x: c.x ?? 40, y: c.y ?? 40 };
+    const n = { id: newId(), name: c.name, pkg: c.pkg || '', code: c.code, x: pos.x, y: pos.y };
+    S.project.classes.push(n); refreshInfo(n); S.status[n.id] = { dirty: true }; res.added++;
+    for (let q = n.pkg; q; q = parentPkg(q)) if (!S.project.pkgs[q] && src.pkgs && src.pkgs[q]) S.project.pkgs[q] = { ...src.pkgs[q] };
+  }
+  for (const f of src.files || []) if (!S.project.files.some(g => g.name === f.name) && list.some(c => c.code.includes(f.name) || c.code.includes(f.name.split('/').pop()))) { S.project.files.push({ ...f }); res.files++; }
+  if (res.files) preloadAssets();
+  S.compiledOnce = false; save(); renderDiagram();
+  return res;
+}
+
+// ---- Mehrere Projekte gleichzeitig (Punkt 27): jedes Browser-Tab hat sein eigenes Projekt
+// Das Tab merkt sich sein Projekt in sessionStorage (übersteht Neuladen). Ist dasselbe Projekt
+// in zwei Tabs offen, warnt die Werkbank, weil sich die Änderungen sonst gegenseitig überschreiben.
+const TAB_KEY = 'javawerkbank.tabProject';
+const TAB_ID = Math.random().toString(36).slice(2);
+const tabChan = (() => { try { return new BroadcastChannel('javawerkbank'); } catch (e) { return null; } })();
+const tabWarned = new Set();
+function tabRemember() { try { sessionStorage.setItem(TAB_KEY, S.project.id); } catch (e) { } }
+function tabAnnounce() { tabRemember(); if (tabChan) tabChan.postMessage({ t: 'open', id: S.project.id, tab: TAB_ID }); }
+function tabWarn(name) {
+  if (tabWarned.has(S.project.id)) return; tabWarned.add(S.project.id);
+  toastAction(`„${name}“ ist auch in einem anderen Tab geöffnet. Arbeite nur in einem Tab daran, sonst überschreiben sich die Änderungen.`, 'Kopie anlegen', saveAsDialog, 14000);
+}
+if (tabChan) tabChan.addEventListener('message', (ev) => {
+  const m = ev.data || {}; if (m.tab === TAB_ID || !S.project) return;
+  if (m.t === 'open' && m.id === S.project.id) { tabChan.postMessage({ t: 'here', id: m.id, tab: TAB_ID }); tabWarn(S.project.name); }
+  else if (m.t === 'here' && m.id === S.project.id) tabWarn(S.project.name);
+});
+function openInNewTab(id) {
+  syncEditor(); save();
+  const w = window.open(hereUrl() + '#open=' + encodeURIComponent(id), '_blank');
+  if (!w) toast('Der Browser hat das neue Tab blockiert. Erlaube Pop-ups für die Werkbank.', true);
+}
+function tabStartProject(lib) {
+  const m = /(?:^#|&)open=([^&]+)/.exec(location.hash);
+  if (m) { history.replaceState(null, '', hereUrl()); const p = lib.projects[decodeURIComponent(m[1])]; if (p) return p; }
+  let id = null; try { id = sessionStorage.getItem(TAB_KEY); } catch (e) { }
+  return id && lib.projects[id] ? lib.projects[id] : null;
+}
+
+// ---- Drucken / PDF (Punkt 26): Quelltext mit Zeilennummern und Klassendiagramm
+// Baut die Druckseiten in #printRoot und ruft window.print() auf; im Druckdialog lässt sich
+// überall „Als PDF sichern“ wählen (auf dem iPad: Teilen › Drucken › Aufziehen bzw. Teilen).
+function printDialog(opts = {}) {
+  syncEditor();
+  const cls = S.project.classes.slice().sort((a, b) => (a.pkg || '').localeCompare(b.pkg || '') || a.name.localeCompare(b.name));
+  const only = opts.only ? classById(opts.only) : null;
+  const wrap = document.createElement('div'); wrap.style.display = 'contents';
+  wrap.innerHTML = `<div class="pr-opts">
+      <label class="chk"><input type="checkbox" id="prDiag"${only ? '' : ' checked'}> Klassendiagramm${S.curPkg ? ' (Paket ' + esc(S.curPkg) + ')' : ''}</label>
+      <label class="chk"><input type="checkbox" id="prSrc" checked> Quelltext</label>
+      <label class="chk"><input type="checkbox" id="prNums" checked> mit Zeilennummern</label>
+      <label class="chk"><input type="checkbox" id="prColor"${SET.printColor === false ? '' : ' checked'}> farbig hervorgehoben</label>
+      <label class="chk"><input type="checkbox" id="prBreak"${SET.printBreak ? ' checked' : ''}> jede Klasse auf einer neuen Seite</label>
+    </div>
+    <div class="field"><label for="prName">Name (Kopfzeile)</label><input id="prName" autocomplete="name" placeholder="optional, z. B. für eine Abgabe"></div>
+    <div class="plist pr-list" id="prList" aria-label="Klassen">${cls.map(c => `<label class="prow"><input type="checkbox" value="${esc(c.id)}"${!only || only.id === c.id ? ' checked' : ''}><div class="pinfo"><b>${esc(c.name)}</b><span>${c.pkg ? 'Paket ' + esc(c.pkg) + ' · ' : ''}${c.code.split('\n').length} Zeilen</span></div></label>`).join('') || '<p class="doc" style="margin:8px">Das Projekt hat noch keine Klassen.</p>'}</div>
+    <p class="doc" style="margin:0">Im Druckdialog kannst du statt eines Druckers auch „Als PDF speichern“ wählen. Auf dem iPad: im Druckdialog auf „Teilen“ (bzw. die Vorschau mit zwei Fingern aufziehen), dann in „Dateien“ sichern.</p>`;
+  wrap.querySelector('#prName').value = SET.printName || '';
+  const g = (id) => wrap.querySelector('#' + id);
+  const syncList = () => { g('prList').style.opacity = g('prSrc').checked ? '' : '.45'; };
+  g('prSrc').addEventListener('change', syncList);
+  openModal({ title: only ? `Drucken: ${only.name}` : 'Drucken / als PDF', body: wrap, wide: true, actions: [{ label: 'Abbrechen' }, { label: 'Drucken …', primary: true, action: () => {
+    const o = { diagram: g('prDiag').checked, source: g('prSrc').checked, nums: g('prNums').checked, color: g('prColor').checked, pageBreak: g('prBreak').checked, name: g('prName').value.trim(), ids: [...g('prList').querySelectorAll('input:checked')].map(i => i.value) };
+    if (!o.diagram && !(o.source && o.ids.length)) { toast('Wähle das Diagramm oder mindestens eine Klasse aus.', true); return true; }
+    SET.printName = o.name; SET.printColor = o.color; SET.printBreak = o.pageBreak;
+    try { localStorage.setItem(SETTINGS, JSON.stringify(SET)); } catch (e) { }
+    setTimeout(() => printNow(o), 0);
+  } }] });
+}
+function buildPrint(o) {
+  const root = $('printRoot'); root.innerHTML = '';
+  const date = new Date().toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+  const head = () => { const h = document.createElement('header'); h.className = 'pr-head'; h.innerHTML = `<span><b>${esc(S.project.name)}</b>${o.name ? ' · ' + esc(o.name) : ''}</span><span>${esc(date)}</span>`; return h; };
+  root.appendChild(head());
+  if (o.diagram) {
+    const sec = document.createElement('section'); sec.className = 'pr-diagram';
+    sec.innerHTML = `<h2>Klassendiagramm${S.curPkg ? ' – Paket ' + esc(S.curPkg) : ''}</h2>`;
+    const zl = $('zoomLayer'), w = parseFloat(zl.style.width) || zl.scrollWidth, h = parseFloat(zl.style.height) || zl.scrollHeight;
+    // Duplikate der Marker-IDs vermeiden (das Original ist beim Drucken ausgeblendet)
+    const html = zl.innerHTML.replace(/id="m(Inherit|Uses)"/g, 'id="pm$1"').replace(/url\(#m(Inherit|Uses)\)/g, 'url(#pm$1)').replace(/\sid="(?!pm)[^"]*"/g, '');
+    const fit = document.createElement('div'); fit.className = 'pr-fit';
+    const inner = document.createElement('div'); inner.className = 'pr-zoom'; inner.style.width = w + 'px'; inner.style.height = h + 'px'; inner.innerHTML = html;
+    for (const el of inner.querySelectorAll('.hit, .rubber, .hint-empty, [tabindex]')) { if (el.matches('.hit, .rubber, .hint-empty')) el.remove(); else el.removeAttribute('tabindex'); }
+    for (const el of inner.querySelectorAll('.selected')) el.classList.remove('selected');
+    const scale = Math.min(1, 700 / w, 900 / h);
+    inner.style.transform = `scale(${scale})`; fit.style.height = Math.ceil(h * scale) + 'px'; fit.style.width = Math.ceil(w * scale) + 'px';
+    fit.appendChild(inner); sec.appendChild(fit); root.appendChild(sec);
+  }
+  if (o.source) {
+    const list = S.project.classes.filter(c => o.ids.includes(c.id)).sort((a, b) => (a.pkg || '').localeCompare(b.pkg || '') || a.name.localeCompare(b.name));
+    list.forEach((c, i) => {
+      const sec = document.createElement('section'); sec.className = 'pr-src' + (o.pageBreak && (i > 0 || o.diagram) ? ' pr-break' : '') + (o.color ? '' : ' pr-plain') + (o.nums ? '' : ' pr-nonum');
+      const lines = highlight(c.code.replace(/\s+$/, ''));
+      sec.innerHTML = `<h2>${esc((c.pkg ? c.pkg.replace(/\./g, '/') + '/' : '') + c.name)}.java</h2><div class="pr-code">${lines.map((l, n) => `<div class="pl"><span class="pn">${n + 1}</span><span class="pt">${l || ' '}</span></div>`).join('')}</div>`;
+      root.appendChild(sec);
+    });
+  }
+  return root;
+}
+function printNow(o) {
+  buildPrint(o);
+  const r = document.documentElement, theme = r.getAttribute('data-theme');
+  r.setAttribute('data-theme', 'light'); document.body.classList.add('printing');
+  const done = () => { window.removeEventListener('afterprint', done); document.body.classList.remove('printing'); if (theme) r.setAttribute('data-theme', theme); else r.removeAttribute('data-theme'); };
+  window.addEventListener('afterprint', done);
+  try { window.print(); } catch (e) { toast('Drucken ist in dieser Ansicht nicht möglich. Öffne die Werkbank direkt im Browser.', true); done(); }
+}
+// Drucken über das Browsermenü: Diagramm und ganzer Quelltext statt der Bedienoberfläche
+window.addEventListener('beforeprint', () => {
+  if (document.body.classList.contains('printing')) return;
+  syncEditor();
+  buildPrint({ diagram: true, source: true, nums: true, color: SET.printColor !== false, pageBreak: !!SET.printBreak, name: SET.printName || '', ids: S.project.classes.map(c => c.id) });
+  document.body.classList.add('printing');
+  window.addEventListener('afterprint', function f() { window.removeEventListener('afterprint', f); document.body.classList.remove('printing'); });
+});
+document.addEventListener('keydown', (ev) => { if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && (ev.key === 'p' || ev.key === 'P')) { ev.preventDefault(); if (!modals.length) printDialog(S.editing ? { only: S.editing } : {}); } });
 
 // ---- Bilder und Klänge im Projekt (als data:-URL gespeichert, im ZIP als Dateien)
 const IMG_EXT = /\.(png|gif|jpe?g|bmp|webp|svg)$/i, SND_EXT = /\.(wav|mp3|ogg|oga|m4a|aac|flac)$/i;
@@ -2165,7 +2416,7 @@ const SPLIT = (() => {
     const vh = (window.visualViewport ? visualViewport.height : 0) || window.innerHeight || 800;
     if (narrow()) return { key: 'diagH', min: 200, max: Math.max(200, Math.round(vh * 0.9)), cur: diag.getBoundingClientRect().height, sign: 1 };
     const head = document.querySelector('header.bar').getBoundingClientRect().bottom;
-    return { key: 'lowerH', min: 110, max: Math.max(110, Math.round(vh - head - 190)), cur: lower.getBoundingClientRect().height, sign: -1 };
+    return { key: 'lowerH', min: 110, max: Math.max(110, Math.round(vh - head - 230)), cur: lower.getBoundingClientRect().height, sign: -1 };
   };
   const clamp = (v, l) => Math.round(Math.min(l.max, Math.max(l.min, v)));
   function apply() {
@@ -2369,9 +2620,11 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.
 // ------------------------------------------------------------ Start
 buildKeys(); syncViewport();
 let saved = loadSaved();
-{ const l = readLib(); if (l.current && l.projects[l.current]) saved = l.projects[l.current]; }
-if (saved && saved.classes.length) loadProject(saved);
+const tabProj = tabStartProject(readLib());
+{ const l = readLib(); if (tabProj) saved = tabProj; else if (l.current && l.projects[l.current]) saved = l.projects[l.current]; }
+if (saved && (saved.classes.length || tabProj)) loadProject(saved);
 else { const ex = window.WB_EXAMPLES[0]; loadProject(ex, { benchFrom: ex.bench }); }
+openFromLink();
 writeConsole('Willkommen! Klicke im Diagramm auf eine Klasse, um Objekte zu erzeugen oder Methoden aufzurufen.\n', 'note');
 padWrite('Hier kannst du Java direkt ausprobieren. Pfeiltasten ↑/↓ holen frühere Eingaben zurück.', 'note');
 renderBench();
