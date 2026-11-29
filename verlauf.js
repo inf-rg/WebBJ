@@ -371,11 +371,11 @@ function createRecorder({ storage, now = () => Date.now(), classes, onWarn = () 
       const seg = teile.length ? { ...data.seg, vor: await partHash(teile[teile.length - 1]) } : data.seg;
       teile.push(proj.rec.k ? { ...meta, enc: await encryptFor(proj.rec.k, seg) } : { ...meta, plain: seg });
     }
-    return JSON.stringify({ format: FORMAT, v: 1, projekt: proj.name, aufgabe: proj.rec.a || '', kid: proj.rec.kid || '', schluessel: proj.rec.k || '', erstellt: new Date(now()).toISOString(), aufgezeichnet: !proj.rec.off, teile });
+    return JSON.stringify({ format: FORMAT, v: 1, projekt: proj.name, aufgabe: proj.rec.a || '', kurs: proj.rec.kurs || '', kid: proj.rec.kid || '', schluessel: proj.rec.k || '', erstellt: new Date(now()).toISOString(), aufgezeichnet: !proj.rec.off, teile });
   }
   // Beim Import einer ZIP mit Verlauf: frühere Teile übernehmen und einen neuen Teil beginnen
   function importFile(p, f) {
-    p.rec = { a: f.aufgabe || '', ...(f.schluessel ? { k: f.schluessel, kid: f.kid } : {}) };
+    p.rec = { a: f.aufgabe || '', ...(f.schluessel ? { k: f.schluessel, kid: f.kid } : {}), ...(f.kurs ? { kurs: f.kurs } : {}) };
     if (f.aufgezeichnet === false) p.rec.off = true;
     const prev = f.teile.map((t) => t.plain ? { n: t.plain.ev.length, start: t.plain.start, why: t.plain.why, plain: t.plain } : t);
     try { storage.setItem(key(p.id), JSON.stringify({ v: 1, prev, fps: [], seg: null })); } catch (e) { }

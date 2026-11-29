@@ -166,6 +166,34 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   await tp.click('#tbl tbody tr:has-text("ohne-teil1.zip")'); await wait(300);
   check('fehlender früherer Teil fällt auf', (await tp.textContent('#detail')).includes('Ein früherer Teil fehlt'), true);
 
+  // ---- Kurs-Code: einmal scannen, danach zeichnen alle Projekte verschlüsselt auf
+  await tp.fill('#taskName', 'EF Projektphase'); await tp.fill('#taskLink', ''); await tp.click('#btnTask');
+  const kurs = new URL(await tp.inputValue('#taskUrl'));
+  check('Kurs-Code ohne Vorlage', [kurs.pathname.endsWith('/index.html'), kurs.searchParams.get('kurs'), kurs.searchParams.get('k') === pub, kurs.searchParams.has('abgabe'), kurs.hash], [true, 'EF Projektphase', true, false, '']);
+  const kctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1360, height: 860 } });
+  const kp = await kctx.newPage(); kp.on('pageerror', (e) => errs.push('kurs: ' + e.message));
+  await kp.goto(kurs.href); await wait(800);
+  check('Kurs-Code: Aufzeichnung im geöffneten Projekt', await kp.isVisible('#recBadge'), true);
+  check('Kurs-Code im Browser gespeichert', await kp.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.kursschluessel.v1')).kurs), 'EF Projektphase');
+  await kp.click('#btnProject'); await wait(100); await kp.click('#menu button:has-text("Neues leeres Projekt")'); await wait(200); await kp.click('.modal footer button:has-text("Anlegen")'); await wait(400);
+  check('neues Projekt zeichnet ohne erneutes Scannen auf', [await kp.isVisible('#recBadge'), (await kp.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.project.v1')).rec)).kid], [true, keyFile.kid]);
+  await kp.reload(); await wait(600);
+  check('nach dem Neuladen weiter aktiv', await kp.isVisible('#recBadge'), true);
+  await kp.click('#btnNewClass'); await wait(200); await kp.fill('.modal input', 'Kunde'); await kp.click('.modal footer button.primary'); await wait(400);
+  const kzip = await zipOf(kp);
+  const kv = JSON.parse(await (await JSZip.loadAsync(fs.readFileSync(kzip))).file(/werkbank-verlauf\.json$/)[0].async('string'));
+  check('ZIP: Kurs und verschlüsselter Verlauf', [kv.kurs, kv.kid, !!kv.teile[0].enc], ['EF Projektphase', keyFile.kid, true]);
+  await tp.setInputFiles('#zipFiles', kzip); await wait(600);
+  const kr = (await row()).find((r) => r[0].includes(path.basename(kzip)));
+  check('Lehrerversion liest den Kurs-Verlauf', [kr[1], kr[2]], ['vorhanden', 'passt']);
+  // nächste Stunde auf einem Leihgerät: ZIP importieren übernimmt den Kurs-Code
+  const lctx = await browser.newContext({ viewport: { width: 1360, height: 860 } });
+  const lp = await lctx.newPage(); lp.on('pageerror', (e) => errs.push('leihgerät: ' + e.message));
+  await lp.goto(base + 'index.html'); await wait(400);
+  check('Leihgerät: vorher keine Aufzeichnung', await lp.isVisible('#recBadge'), false);
+  await lp.setInputFiles('#fileInput', kzip); await wait(800);
+  check('Leihgerät: Kurs-Code aus der ZIP übernommen', [await lp.isVisible('#recBadge'), await lp.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.kursschluessel.v1')).kid)], [true, keyFile.kid]);
+
   // ---- Selbst eingeschaltet (ohne Schlüssel) und auf dem iPad
   const ictx = await browser.newContext({ ...devices['iPad (gen 7)'] });
   const ip = await ictx.newPage(); ip.on('pageerror', (e) => errs.push('ipad: ' + e.message));

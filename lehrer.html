@@ -58,6 +58,8 @@ pre { font-family: var(--mono); font-size: 12px; background: var(--panel); borde
 .checks { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 4px; }
 .qr { width: 220px; max-width: 100%; background: #fff; border-radius: 6px; }
 .qr svg { display: block; width: 100%; height: auto; }
+.qr.big { position: fixed; inset: 0; z-index: 50; width: auto; max-width: none; border-radius: 0; display: grid; place-items: center; cursor: zoom-out; }
+.qr.big svg { width: min(92vh, 92vw); }
 .note { border-left: 4px solid var(--warn); background: var(--warn-soft); padding: 8px 12px; border-radius: 6px; font-size: 13px; }
 input[type=range] { width: 100%; }
 #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--card); padding: 8px 16px; border-radius: 8px; font-size: 14px; max-width: 90vw; opacity: 0; transition: opacity .2s; pointer-events: none; }
@@ -100,18 +102,19 @@ input[type=range] { width: 100%; }
   </section>
 
   <section id="secTask" aria-labelledby="hTask">
-    <h2 id="hTask">2. Aufgabe mit Aufzeichnung verteilen</h2>
-    <p class="muted">Erstelle die Vorlage in der Werkbank und kopiere dort „Projekt ▾ → Link zum Projekt“. Füge den Link hier ein. Der Aufgaben-Link schaltet bei den Schülerinnen und Schülern die Aufzeichnung ein, und der Verlauf in ihrer Abgabe-ZIP ist dann nur mit deinem Schlüssel lesbar. Ohne Projekt-Link beginnt die Aufgabe mit einem leeren Projekt.</p>
+    <h2 id="hTask">2. Kurs-Code ausgeben</h2>
+    <p class="muted">Einmal zu Beginn einer Projektphase: Die Schülerinnen und Schüler scannen den QR-Code (oder öffnen den Link) <b>einmal</b>. Danach bleibt dein Schlüssel in ihrer Werkbank. Alle ihre Projekte zeichnen auf, und der Verlauf in jeder ZIP, die sie speichern, ist nur mit deiner Schlüsseldatei lesbar. Der Schlüssel reist in der ZIP mit: Wer sie in der nächsten Stunde oder auf einem anderen Gerät wieder importiert, arbeitet verschlüsselt weiter, ohne den Code erneut zu scannen.</p>
     <div class="row">
-      <label class="grow">Name der Aufgabe<input type="text" id="taskName" autocomplete="off" placeholder="z. B. Bankkonto erweitern"></label>
+      <label class="grow">Kurs bzw. Projektphase<input type="text" id="taskName" autocomplete="off" placeholder="z. B. EF Informatik – Projekt Bank"></label>
     </div>
     <div class="row">
-      <label class="grow">Projekt-Link aus der Werkbank (oder Adresse der Werkbank)<input type="url" id="taskLink" autocomplete="off" placeholder="https://…/index.html#p=…"></label>
+      <label class="grow">Adresse der Werkbank<input type="url" id="taskLink" autocomplete="off" placeholder="https://…/index.html"></label>
     </div>
-    <div class="row"><button id="btnTask" type="button" class="primary" disabled>Aufgaben-Link erzeugen</button><span class="muted" id="taskHint">Zuerst den Schlüssel laden.</span></div>
+    <p class="muted">Optional für eine einzelne Aufgabe mit Vorlage: statt der Adresse den Link aus „Projekt ▾ → Link zum Projekt“ einfügen. Dann öffnet der Code zusätzlich die Vorlage als neues Projekt.</p>
+    <div class="row"><button id="btnTask" type="button" class="primary" disabled>Kurs-Code erzeugen</button><span class="muted" id="taskHint">Zuerst den Schlüssel laden.</span></div>
     <div id="taskOut" hidden>
       <textarea id="taskUrl" rows="3" readonly></textarea>
-      <div class="row"><button id="btnCopy" type="button">Link kopieren</button><span class="muted" id="taskLen"></span></div>
+      <div class="row"><button id="btnCopy" type="button">Link kopieren</button><button id="btnBig" type="button">QR-Code groß (Beamer)</button><span class="muted" id="taskLen"></span></div>
       <div class="qr" id="taskQr"></div>
     </div>
   </section>
@@ -119,7 +122,7 @@ input[type=range] { width: 100%; }
   <section id="secCheck" aria-labelledby="hCheck">
     <h2 id="hCheck">3. Abgaben prüfen</h2>
     <div class="drop" id="drop">Abgabe-ZIPs hierher ziehen oder <button type="button" id="btnZip">ZIP-Dateien auswählen …</button><input type="file" id="zipFiles" accept=".zip,application/zip" multiple hidden></div>
-    <p class="note">Die Werkzeuge liefern <b>Hinweise für ein Gespräch, keine Beweise</b>. Wer Code von einem zweiten Bildschirm abtippt, erzeugt einen unauffälligen Verlauf, und wer viel einfügt, kann gute Gründe haben. Auch die Verschlüsselung ist kein Fälschungsschutz: Der öffentliche Schlüssel steckt im Aufgaben-Link, also könnte jemand mit Fachwissen einen erfundenen Verlauf verschlüsseln. Am aussagekräftigsten ist, ob der nachgespielte Verlauf genau den abgegebenen Code ergibt.</p>
+    <p class="note">Die Werkzeuge liefern <b>Hinweise für ein Gespräch, keine Beweise</b>. Wer Code von einem zweiten Bildschirm abtippt, erzeugt einen unauffälligen Verlauf, und wer viel einfügt, kann gute Gründe haben. Auch die Verschlüsselung ist kein Fälschungsschutz: Der öffentliche Schlüssel steckt im Kurs-Code, also könnte jemand mit Fachwissen einen erfundenen Verlauf verschlüsseln. Am aussagekräftigsten ist, ob der nachgespielte Verlauf genau den abgegebenen Code ergibt.</p>
     <div class="tablewrap"><table id="tbl" hidden>
       <thead><tr><th data-s="name">Abgabe</th><th data-s="verlauf">Verlauf</th><th data-s="end">Endstand</th><th data-s="zeit">Aktive Zeit</th><th data-s="sitz">Sitzungen</th><th data-s="ext">Von außen eingefügt</th><th data-s="comp">Übersetzt (ok/Fehler)</th></tr></thead>
       <tbody></tbody>
@@ -194,16 +197,21 @@ $('btnTask').addEventListener('click', () => {
   const raw = $('taskLink').value.trim() || defaultBase();
   let u; try { u = new URL(raw); } catch (e) { toast('Bitte den Projekt-Link aus der Werkbank (oder ihre Adresse) einfügen.', true); return; }
   if (!/^https?:$/.test(u.protocol)) { toast('Der Link muss mit https:// beginnen, damit er auf den iPads funktioniert.', true); return; }
-  for (const n of ['abgabe', 'a', 'k', 'bedienung']) u.searchParams.delete(n);
-  u.searchParams.set('abgabe', '1');
-  const name = $('taskName').value.trim(); if (name) u.searchParams.set('a', name);
+  for (const n of ['abgabe', 'a', 'k', 'kurs', 'bedienung']) u.searchParams.delete(n);
+  const name = $('taskName').value.trim();
+  const task = /(?:^#|&)p=/.test(u.hash);
+  if (task) { u.searchParams.set('abgabe', '1'); if (name) u.searchParams.set('a', name); }
+  else { u.hash = ''; u.searchParams.set('kurs', name); }
   u.searchParams.set('k', KEY.pub);
   const link = u.href;
   $('taskOut').hidden = false; $('taskUrl').value = link;
   const q = window.WBQR.encode(link, { ecl: 'M' }) || window.WBQR.encode(link, { ecl: 'L' });
-  $('taskQr').innerHTML = q ? window.WBQR.svg(q, { title: 'QR-Code zur Aufgabe' }) : '';
-  $('taskLen').textContent = `${link.length} Zeichen` + (q ? (link.length > 1200 ? ' – der QR-Code ist sehr dicht, lieber den Link verschicken.' : '') : ' – zu lang für einen QR-Code, bitte den Link verschicken.') + (u.hash.includes('p=') ? '' : ' Ohne Vorlage: Die Aufgabe beginnt mit einem leeren Projekt.');
+  $('taskQr').innerHTML = q ? window.WBQR.svg(q, { title: task ? 'QR-Code zur Aufgabe' : 'Kurs-Code' }) : '';
+  $('taskLen').textContent = `${link.length} Zeichen` + (q ? (link.length > 1200 ? ' – der QR-Code ist sehr dicht, lieber den Link verschicken.' : '') : ' – zu lang für einen QR-Code, bitte den Link verschicken.') + (task ? ' Aufgabe mit Vorlage; der Schlüssel gilt danach auch für alle weiteren Projekte.' : ' Kurs-Code ohne Vorlage: Die Schüler arbeiten in ihren Projekten weiter.');
 });
+$('btnBig').addEventListener('click', () => $('taskQr').classList.add('big'));
+$('taskQr').addEventListener('click', () => $('taskQr').classList.remove('big'));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('taskQr').classList.remove('big'); });
 $('btnCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('taskUrl').value); toast('Link kopiert.'); } catch (e) { $('taskUrl').select(); document.execCommand('copy'); toast('Link kopiert.'); } });
 
 // ------------------------------------------------------------ 3. Abgaben
@@ -282,7 +290,7 @@ async function reopen(s) {
     if (s.stats.aus) C.push(['warn', 'Die Aufzeichnung wurde zwischendurch beendet.']);
     if (f.aufgezeichnet === false) C.push(['warn', 'Bei der Abgabe war die Aufzeichnung ausgeschaltet.']);
     const first = open[0].seg;
-    if (s.parts[0].seg === first && first.why !== 'link') C.push(['warn', `Der erste Teil beginnt nicht mit der Vorlage aus dem Aufgaben-Link (${V.WHY[first.why] || first.why}).`]);
+    if (s.parts[0].seg === first && f.aufgabe && first.why !== 'link') C.push(['warn', `Der erste Teil beginnt nicht mit der Vorlage aus dem Aufgaben-Link (${V.WHY[first.why] || first.why}).`]);
   }
   s.status = s.needsKey ? 'schluessel' : !open.length ? 'zu' : C.some((c) => c[0] === 'bad') ? 'auffaellig' : 'ok';
 }
@@ -322,7 +330,7 @@ function showDetail(s) {
   let h = `<h3>${esc(s.name)}</h3>`;
   if (s.error && !f) h += `<p><span class="pill bad">Fehler</span> ${esc(s.error)}</p>`;
   if (!s.vtext && !s.error) h += '<p><span class="pill bad">kein Verlauf</span> Die ZIP enthält keine Datei werkbank-verlauf.json. Entweder war die Aufzeichnung nicht eingeschaltet, oder die ZIP wurde nicht mit der Werkbank erstellt bzw. die Datei entfernt.</p>';
-  if (f) h += `<dl class="kv"><dt>Aufgabe</dt><dd>${esc(f.aufgabe || '–')}</dd><dt>Projekt</dt><dd>${esc(f.projekt || '')}</dd><dt>ZIP erstellt</dt><dd>${esc(fmtTime(Date.parse(f.erstellt)))}</dd><dt>Schlüssel</dt><dd>${esc(f.kid || 'ohne')}</dd><dt>Teile</dt><dd>${s.parts.length}</dd></dl>`;
+  if (f) h += `<dl class="kv">${f.kurs ? `<dt>Kurs</dt><dd>${esc(f.kurs)}</dd>` : ''}<dt>Aufgabe</dt><dd>${esc(f.aufgabe || '–')}</dd><dt>Projekt</dt><dd>${esc(f.projekt || '')}</dd><dt>ZIP erstellt</dt><dd>${esc(fmtTime(Date.parse(f.erstellt)))}</dd><dt>Schlüssel</dt><dd>${esc(f.kid || 'ohne')}</dd><dt>Teile</dt><dd>${s.parts.length}</dd></dl>`;
   if (s.checks && s.checks.length) h += '<ul class="checks">' + s.checks.map(([c, t]) => `<li><span class="pill ${c}">${c === 'ok' ? '✓' : c === 'bad' ? '!' : '?'}</span> ${esc(t)}</li>`).join('') + '</ul>';
   if (st) {
     h += `<h3>Zusammenfassung</h3><dl class="kv"><dt>Zeitraum</dt><dd>${esc(fmtTime(st.beginn))} bis ${esc(fmtTime(st.ende))}</dd><dt>Aktive Zeit</dt><dd>${fmtDur(st.aktivMs)} (Pausen über 2 min: ${st.pausen})</dd><dt>Sitzungen</dt><dd>${st.sitzungen}</dd>

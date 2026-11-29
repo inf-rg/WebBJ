@@ -1766,6 +1766,7 @@ function removeClass(id) {
 // ------------------------------------------------------------ Projekte
 function loadProject(p, { benchFrom } = {}) {
   S.project = { id: p.id || ('p' + newId()), name: p.name, classes: p.classes.map(c => ({ id: c.id || newId(), name: c.name, pkg: c.pkg ?? (quickInfo(c.code).pkg || ''), code: c.code, x: c.x ?? 40, y: c.y ?? 40, ...(Array.isArray(c.bp) && c.bp.length ? { bp: c.bp.filter(n => n > 0) } : {}) })), pkgs: { ...(p.pkgs || {}) }, files: (p.files || []).map(f => ({ ...f })), notes: (p.notes || []).map(n => ({ id: n.id || newId(), pkg: n.pkg || '', x: n.x ?? 40, y: n.y ?? 40, w: n.w || 180, text: n.text || '' })), readme: p.readme || '', readmePos: p.readmePos || null, ...(p.src ? { src: p.src } : {}), ...(p.rec ? { rec: { ...p.rec } } : {}) };
+  applyCourseKey(S.project);
   REC.attach(S.project, p.recWhy || 'neu');
   S.curPkg = '';
   preloadAssets();
@@ -1960,7 +1961,7 @@ function qrFullscreen(qr, title) {
 // Link beim Start (oder später über hashchange) öffnen
 async function openFromLink(task) {
   const data = WBShare.fromHash(location.hash);
-  if (!data) { if (task) openTask(task); return; }
+  if (!data) { if (task && task.course) openCourse(task); else if (task) openTask(task); return; }
   history.replaceState(null, '', hereUrl());   // beim Neuladen nicht noch einmal fragen
   let p;
   try { p = await WBShare.decode(data); } catch (e) { toast('Projekt-Link: ' + e.message, true); return; }
@@ -1979,23 +1980,43 @@ async function openFromLink(task) {
 }
 window.addEventListener('hashchange', () => { if (WBShare.fromHash(location.hash)) openFromLink(); });
 
-// ---- Aufgaben-Link mit Aufzeichnung (37.1): index.html?abgabe=1&a=<Aufgabe>&k=<öffentlicher Schlüssel>#p=…
-// Den Link erzeugt die Lehrerversion (lehrer.html). k ist der öffentliche Schlüssel der Lehrkraft;
-// damit wird der Verlauf in der Abgabe-ZIP so verschlüsselt, dass nur sie ihn öffnen kann (44.5).
+// ---- Kurs-Code (44.5): index.html?kurs=<Name>&k=<öffentlicher Schlüssel>
+// Einmal zu Beginn einer Projektphase geöffnet, bleibt der Schlüssel der Lehrkraft in diesem Browser.
+// Ab dann zeichnen alle Projekte auf, und der Verlauf jeder ZIP ist für die Lehrkraft verschlüsselt.
+// Der Schlüssel reist im Verlauf der ZIP mit: Wer eine solche ZIP auf einem anderen Gerät importiert,
+// übernimmt ihn dort ebenfalls.
+// ---- Aufgaben-Link mit Vorlage (37.1, optional): index.html?abgabe=1&a=<Aufgabe>&k=<Schlüssel>#p=…
+const KURS_KEY = 'javawerkbank.kursschluessel.v1';
+function courseKey() { try { const c = JSON.parse(localStorage.getItem(KURS_KEY) || 'null'); if (c && c.k && c.kid) return c; } catch (e) { } return null; }
+function setCourseKey(c) { try { if (c) localStorage.setItem(KURS_KEY, JSON.stringify({ k: c.k, kid: c.kid, kurs: c.kurs || '', seit: c.seit || Date.now() })); else localStorage.removeItem(KURS_KEY); } catch (e) { } }
+// Projekt beim Laden mit dem Kursschlüssel verbinden (ausdrücklich beendete Aufzeichnungen bleiben aus)
+function applyCourseKey(p) {
+  const c = courseKey(); if (!c) return;
+  if (!p.rec) p.rec = { a: '', k: c.k, kid: c.kid, kurs: c.kurs };
+  else if (!p.rec.k && !p.rec.off) Object.assign(p.rec, { k: c.k, kid: c.kid, kurs: c.kurs });
+}
 async function taskFromUrl() {
   const u = new URL(location.href), q = u.searchParams;
-  if (q.get('abgabe') !== '1') return null;
-  const t = { a: (q.get('a') || '').trim().slice(0, 120), k: (q.get('k') || '').trim() };
-  for (const n of ['abgabe', 'a', 'k']) q.delete(n);
+  const course = q.has('kurs') && q.has('k');
+  if (q.get('abgabe') !== '1' && !course) return null;
+  const t = { a: (q.get('a') || '').trim().slice(0, 120), k: (q.get('k') || '').trim(), kurs: (q.get('kurs') || '').trim().slice(0, 120), course: course && q.get('abgabe') !== '1' };
+  for (const n of ['abgabe', 'a', 'k', 'kurs']) q.delete(n);
   history.replaceState(null, '', u.href);
   if (t.k) {
     try { await WBVerlauf.importPublic(t.k); t.kid = await WBVerlauf.kidOf(t.k); }
-    catch (e) { toast('Aufgaben-Link: ' + e.message + ' Der Verlauf wird deshalb unverschlüsselt aufgezeichnet.', true); t.k = ''; }
+    catch (e) { toast((t.course ? 'Kurs-Code: ' : 'Aufgaben-Link: ') + e.message + (t.course ? '' : ' Der Verlauf wird deshalb unverschlüsselt aufgezeichnet.'), true); t.k = ''; }
   }
-  if (!t.k) { delete t.k; delete t.kid; }
+  if (!t.k) { delete t.k; delete t.kid; if (t.course) return null; }
+  else { const old = courseKey(); if (!old || old.k !== t.k) setCourseKey({ k: t.k, kid: t.kid, kurs: t.kurs || (old && old.kurs) || '' }); }
   return t;
 }
-function recConfig(t) { return { a: t.a || '', ...(t.k ? { k: t.k, kid: t.kid } : {}) }; }
+function recConfig(t) { return { a: t.a || '', ...(t.k ? { k: t.k, kid: t.kid } : {}), ...(t.kurs ? { kurs: t.kurs } : {}) }; }
+function openCourse(t) {
+  if (S.project.rec && !S.project.rec.off && S.project.rec.k !== t.k) { Object.assign(S.project.rec, { k: t.k, kid: t.kid, kurs: t.kurs }); save(); }
+  if (!REC.active()) REC.enable(S.project, recConfig(t), S.project.rec ? 'an' : 'neu');
+  save(); renderRecBadge();
+  toastAction(`Kurs-Code${t.kurs ? ` „${t.kurs}“` : ''} gespeichert: Ab jetzt wird in allen Projekten in diesem Browser aufgezeichnet, wie dein Code entsteht, und der Verlauf in deinen ZIP-Dateien ist für die Lehrkraft verschlüsselt.`, 'Was wird gespeichert?', recDialog, 15000);
+}
 function recStartNote() { toastAction(`Für ${S.project.rec && S.project.rec.a ? `die Aufgabe „${S.project.rec.a}“` : 'dieses Projekt'} wird aufgezeichnet, wie dein Code entsteht.`, 'Was wird gespeichert?', recDialog, 12000); }
 // Aufgabe ohne Vorlage oder für ein schon vorhandenes Projekt
 function applyTask(task) {
@@ -2036,8 +2057,10 @@ function recDialog() {
   const st = WBVerlauf.analyse(seg);
   const names = new Map(); for (const c of seg.base) names.set(c.id, c.name); for (const e of seg.ev) if (e.k === 'neu' || e.k === 'nm') names.set(e.c, e.n); for (const c of S.project.classes) names.set(c.id, c.name);
   const nameOf = (id) => names.get(id) || 'Klasse';
-  const key = r.k ? `<p><b>Verschlüsselt für die Lehrkraft</b> (Schlüssel ${esc(r.kid || '')}). In der ZIP kann nur sie den Verlauf öffnen. Hier siehst du ihn trotzdem vollständig.</p>` : '<p><b>Unverschlüsselt:</b> Dieses Projekt hat keinen Schlüssel der Lehrkraft. Der Verlauf liegt lesbar in der ZIP.</p>';
-  wrap.innerHTML = (r.a ? `<p><b>Aufgabe:</b> ${esc(r.a)}</p>` : '') + key + what +
+  const ck = courseKey();
+  const key = (r.k ? `<p><b>Verschlüsselt für die Lehrkraft</b> (Schlüssel ${esc(r.kid || '')}). In der ZIP kann nur sie den Verlauf öffnen. Hier siehst du ihn trotzdem vollständig.</p>` : '<p><b>Unverschlüsselt:</b> Dieses Projekt hat keinen Schlüssel der Lehrkraft. Der Verlauf liegt lesbar in der ZIP.</p>') +
+    (ck ? `<p><b>Kurs-Code${ck.kurs ? ` „${esc(ck.kurs)}“` : ''}:</b> gilt seit ${esc(fmtTime(ck.seit))} für alle Projekte in diesem Browser.</p>` : '');
+  wrap.innerHTML = (r.a ? `<p><b>Aufgabe:</b> ${esc(r.a)}</p>` : '') + (r.kurs && !ck ? `<p><b>Kurs:</b> ${esc(r.kurs)}</p>` : '') + key + what +
     `<table class="rectab"><tr><td>Beginn</td><td>${esc(fmtTime(seg.start))} (${esc(WBVerlauf.WHY[seg.why] || seg.why)})</td></tr>
     <tr><td>Sitzungen</td><td>${st.sitzungen}</td></tr><tr><td>Aktive Zeit</td><td>${esc(fmtDur(st.aktivMs))}</td></tr>
     <tr><td>Geschrieben / gelöscht</td><td>${st.geschrieben} / ${st.geloescht} Zeichen</td></tr>
@@ -2053,6 +2076,7 @@ function recDialog() {
   wrap.append(h, list);
   const ctl = openModal({ title: 'Entstehungsverlauf', body: wrap, wide: true, actions: [
     { label: 'Verlauf löschen', action: () => { confirmModal('Verlauf löschen?', 'Der bisherige Verlauf wird gelöscht. Die Aufzeichnung läuft weiter, und in der Abgabe steht, dass gelöscht wurde.', 'Löschen', () => { REC.clear(); toast('Der Verlauf wurde gelöscht.'); }); } },
+    ...(ck ? [{ label: 'Kurs-Code entfernen', action: () => { confirmModal('Kurs-Code entfernen?', 'Neue Projekte werden dann nicht mehr aufgezeichnet. Projekte, die schon aufzeichnen, zeichnen weiter auf, bis du dort die Aufzeichnung beendest.', 'Entfernen', () => { setCourseKey(null); toast('Der Kurs-Code wurde entfernt.'); }); } }] : []),
     { label: 'Aufzeichnung beenden', action: () => { confirmModal('Aufzeichnung beenden?', 'Ab jetzt wird nichts mehr aufgezeichnet. Der bisherige Verlauf bleibt in der Abgabe, zusammen mit dem Hinweis, dass die Aufzeichnung beendet wurde.', 'Beenden', () => { REC.disable(); save(); renderRecBadge(); toast('Die Aufzeichnung ist beendet.'); }); } },
     { label: 'Schließen', primary: true }] });
   return ctl;
@@ -2395,7 +2419,7 @@ async function importZip(file) {
   const vEntry = entries.find(f => f.name === root + WBVerlauf.FILE);
   const extra = {};
   if (vEntry) {
-    try { const vf = WBVerlauf.parseFile(await vEntry.async('string')); extra.id = 'p' + newId(); REC.importFile(extra, vf); extra.recWhy = 'zip'; }
+    try { const vf = WBVerlauf.parseFile(await vEntry.async('string')); extra.id = 'p' + newId(); REC.importFile(extra, vf); extra.recWhy = 'zip'; if (vf.schluessel && !courseKey()) { const kid = await WBVerlauf.kidOf(vf.schluessel); if (kid === vf.kid) { setCourseKey({ k: vf.schluessel, kid, kurs: vf.kurs || '' }); toast(`Der Kurs-Code${vf.kurs ? ` „${vf.kurs}“` : ''} aus der ZIP gilt jetzt auch in diesem Browser.`); } } }
     catch (e) { toast('Der Verlauf in der ZIP konnte nicht gelesen werden: ' + e.message, true); }
   }
   syncEditor(); save();
