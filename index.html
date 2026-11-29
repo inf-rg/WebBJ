@@ -223,7 +223,15 @@ textarea.notetext.mono { font-family: var(--mono); font-size: 13px; min-height: 
 .ed-status button { margin-left: 8px; }
 
 /* Untere Leiste */
-.lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 10px; height: 230px; min-height: 0; }
+.lower { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 10px; height: var(--lower-h, 230px); min-height: 0; }
+/* Verschiebbare Trennlinie (Punkt 30.6): liegt in der Lücke über der unteren Leiste */
+.split { position: absolute; left: 0; right: 0; top: -10px; height: 10px; cursor: row-resize; touch-action: none; z-index: 5; display: flex; align-items: center; justify-content: center; border-radius: 5px; outline: none; }
+.split span { width: 48px; height: 4px; border-radius: 2px; background: var(--line); opacity: 0; transition: opacity .15s; }
+.split:focus-visible span, .split.drag span { opacity: 1; background: var(--accent, var(--muted)); }
+@media (hover: hover) { .split:hover span { opacity: 1; } }
+body.splitting, body.splitting * { cursor: row-resize !important; -webkit-user-select: none; user-select: none; }
+:root[data-bedienung="touch"] .split { top: -19px; height: 28px; }
+:root[data-bedienung="touch"] .split span { opacity: 1; width: 56px; height: 5px; background: var(--muted); }
 .panel { border: 1px solid var(--line); border-radius: 8px; background: var(--card); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .panel-head { display: flex; align-items: center; gap: 6px; padding: 5px 8px 5px 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); border-radius: 8px 8px 0 0; }
 .panel-head h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 auto 0 0; font-weight: 600; }
@@ -395,7 +403,7 @@ textarea.export { width: 100%; min-height: 280px; font-family: var(--mono); font
   body { overflow: auto; }
   #app { height: auto; min-height: 100%; grid-template-rows: auto auto auto; }
   .work { flex-direction: column; }
-  .diagram { height: 52vh; min-height: 300px; flex: none; }
+  .diagram { height: var(--diag-h, 52vh); min-height: 200px; flex: none; }
   .editor { position: fixed; inset: 0; z-index: 40; border-radius: 0; flex: none; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
   .lower { grid-template-columns: 1fr; height: auto; }
   .lower .panel { height: 220px; }
@@ -457,6 +465,46 @@ button, .btn, .obj, .menu button { touch-action: manipulation; -webkit-tap-highl
 .gfx-kbd { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
 .toast .tact { margin-left: 10px; border: 0; border-radius: 5px; padding: 3px 9px; background: color-mix(in srgb, currentColor 18%, transparent); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .toast.sticky { pointer-events: auto; }
+
+/* ---------- Teilen, QR-Code, Klassen übernehmen (Punkte 25, 27, 34.5) ---------- */
+.lk-url { width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.lk-info { margin: 0; font-size: 13px; color: var(--muted); } .lk-info b { color: var(--err); }
+.lk-warn { margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--err-soft); color: var(--err); font-size: 13px; }
+.lk-files { display: flex; gap: 8px; align-items: center; }
+.qr-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.qr-img { width: min(340px, 80vw); aspect-ratio: 1; background: #fff; border-radius: 6px; }
+.qr-img svg { display: block; width: 100%; height: 100%; }
+.qr-cap { margin: 0; text-align: center; }
+.qr-full { position: fixed; inset: 0; z-index: 90; background: #fff; color: #111; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; padding: 3vh; }
+.qr-full .qr-img { width: min(84vh, 92vw); }
+.qr-full p { margin: 0; font-size: clamp(18px, 3vh, 34px); font-weight: 600; }
+.ic-list, .pr-list { max-height: 46vh; overflow: auto; }
+.ic-row, .pr-list .prow { cursor: pointer; } .ic-row input, .pr-list input { width: 18px; height: 18px; flex: none; }
+.ic-clash { color: var(--err); font-style: normal; }
+.pr-opts { display: flex; flex-wrap: wrap; gap: 8px 18px; } .pr-opts .chk { display: inline-flex; gap: 6px; align-items: center; }
+
+/* ---------- Drucken (Punkt 26) ---------- */
+#printRoot { display: none; }
+@media print {
+  @page { margin: 14mm 12mm; }
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body.printing > *:not(#printRoot) { display: none !important; }
+  body.printing #printRoot { display: block; color: #111; font-family: var(--ui); font-size: 10pt; }
+  #printRoot * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .pr-head { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #999; padding-bottom: 4px; margin-bottom: 10px; font-size: 9pt; color: #333; }
+  #printRoot h2 { font-size: 12pt; margin: 14px 0 6px; break-after: avoid; page-break-after: avoid; }
+  .pr-break { break-before: page; page-break-before: always; }
+  .pr-fit { position: relative; overflow: hidden; break-inside: avoid; page-break-inside: avoid; }
+  .pr-zoom { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .pr-zoom .cbox, .pr-zoom .pbox, .pr-zoom .dnote, .pr-zoom .readme { box-shadow: none !important; }
+  .pr-zoom svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  .pr-code { font-family: var(--mono); font-size: 8.8pt; line-height: 1.38; }
+  .pl { display: flex; break-inside: avoid; page-break-inside: avoid; }
+  .pn { flex: none; width: 3.2em; text-align: right; padding-right: .9em; color: #888; -webkit-user-select: none; user-select: none; }
+  .pt { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; flex: 1; }
+  .pr-nonum .pn { display: none; }
+  .pr-plain .pt span { color: #111 !important; font-style: normal !important; font-weight: 400 !important; }
+}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -571,8 +619,9 @@ button, .btn, .obj, .menu button { touch-action: manipulation; -webkit-tap-highl
   </main>
 
   <section class="lower">
+    <div class="split" id="split" role="separator" aria-orientation="horizontal" aria-label="Trennlinie zwischen Arbeitsbereich und unterer Leiste" tabindex="0" title="Ziehen, um Arbeitsbereich und untere Leiste anders aufzuteilen (Pfeiltasten; Doppelklick: zurück auf Standard)"><span aria-hidden="true"></span></div>
     <div class="panel">
-      <div class="panel-head"><h2>Objektleiste</h2><button class="btn small ghost" id="btnClearBench" type="button">Leeren</button></div>
+      <div class="panel-head"><h2>Objektleiste</h2><button class="btn small ghost" id="btnReset" type="button" title="Zurücksetzen: laufendes Programm beenden, Objektleiste leeren, statische Variablen neu initialisieren (wie „Virtuelle Maschine zurücksetzen“ in BlueJ)">⟲ Zurücksetzen</button><button class="btn small ghost" id="btnClearBench" type="button">Leeren</button></div>
       <div class="bench" id="bench"></div>
     </div>
     <div class="panel">
@@ -619,6 +668,7 @@ button, .btn, .obj, .menu button { touch-action: manipulation; -webkit-tap-highl
 </section>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="modalRoot"></div>
+<div id="printRoot" aria-hidden="true"></div>
 <input type="file" id="fileInput" accept=".zip,.java,application/zip,text/x-java,text/plain,image/*,audio/*" multiple hidden>
 
 <script src="lib/jszip.min.js"></script>
@@ -632,6 +682,8 @@ button, .btn, .obj, .menu button { touch-action: manipulation; -webkit-tap-highl
 <script src="completion.js"></script>
 <script src="diagtools.js"></script>
 <script src="touch.js"></script>
+<script src="share.js"></script>
+<script src="qr.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

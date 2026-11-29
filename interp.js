@@ -1290,6 +1290,15 @@ class Runtime {
     t.finish({ ok: false, stopped: true, message: 'Programm wurde beendet' });
     return true;
   }
+  // „Zurücksetzen“ (wie „Virtuelle Maschine zurücksetzen“ in BlueJ): laufendes Programm beenden,
+  // Swing-Timer anhalten und alle Klassen so stellen, dass ihre statischen Variablen beim
+  // nächsten Zugriff neu initialisiert werden (static-Blöcke und Initialisierer laufen erneut).
+  resetVM() {
+    this.stop();
+    if (this.swingReset) this.swingReset();
+    for (const c of this.classes.values()) { if (!c.native) { c.staticInit = 0; c.staticValues = Object.create(null); if (c.decl) c.enumConsts = []; } }
+    this.depth = 0; this.callStack = [];
+  }
   // ------------------------------------------------ Debugger
   // Ist ein Haltepunkt gesetzt oder wird schrittweise ausgeführt, läuft jede Anweisung über
   // exec (die schnellen Wege execSimple/nativeFast werden abgeschaltet, dazu pureEpoch++).

@@ -2,8 +2,8 @@
    Strategie: aus dem Zwischenspeicher antworten und im Hintergrund aktualisieren
    (die neue Version gilt beim nächsten Öffnen). CACHE nur ändern, wenn sich die Dateiliste ändert:
    jede Datei wird bei jedem Abruf im Hintergrund erneuert. */
-const CACHE = 'werkbank-v1';
-const FILES = ['./', 'index.html', 'app.js', 'interp.js', 'aplu.js', 'swing.js', 'gfx.js', 'examples.js', 'edtools.js', 'doctools.js', 'completion.js', 'diagtools.js', 'touch.js', 'lib/jszip.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+const CACHE = 'werkbank-v2';
+const FILES = ['./', 'index.html', 'app.js', 'interp.js', 'aplu.js', 'swing.js', 'gfx.js', 'examples.js', 'edtools.js', 'doctools.js', 'completion.js', 'diagtools.js', 'touch.js', 'share.js', 'qr.js', 'lib/jszip.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

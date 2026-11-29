@@ -10,7 +10,7 @@ Eine Lernumgebung für Java, die komplett im Browser läuft. Keine Installation,
 - **Dokumentationsansicht**: Umschalter „Quelltext / Dokumentation“ (oder `Strg+J`) wie in BlueJ. Aus den Javadoc-Kommentaren entsteht eine Übersicht der öffentlichen Attribute, Konstruktoren und Methoden mit `@param`, `@return`, `@throws`, `@author`, `@version`; fehlende Beschreibungen werden markiert.
 - **Einstellungen** (⚙): Schriftgröße für Editor und Terminal (auch für den Beamer, im Editor mit `Strg` + `+`/`−`), helles oder dunkles Design, Einrückweite, Bereichsfärbung und automatisches Klammerschließen an/aus.
 - **Objekte interaktiv**: Klick auf eine Klasse erzeugt Objekte (`new …`) oder ruft statische Methoden wie `main` auf.
-- **Objektleiste**: Methoden an Objekten aufrufen und Objekte inspizieren.
+- **Objektleiste**: Methoden an Objekten aufrufen und Objekte inspizieren. **⟲ Zurücksetzen** (auch „Projekt ▾ → Zurücksetzen“) wirkt wie „Virtuelle Maschine zurücksetzen“ in BlueJ: beendet ein laufendes Programm, schließt Grafik- und Swing-Fenster, leert Objektleiste und Direkteingabe-Variablen, und statische Variablen starten beim nächsten Zugriff neu (static-Blöcke laufen erneut). Die Klassen bleiben übersetzt.
 - **Terminal wie in BlueJ**: Ausgaben von `System.out` (`System.err` rot) in einem eigenen, verschiebbaren Fenster, das bei Ausgabe oder Eingabe von selbst erscheint (oder unten angedockt). Eingaben für `Scanner` und `Console.readInt()` usw. werden direkt im Terminal getippt. Optionen: bei jedem Methodenaufruf leeren, Methodenaufrufe protokollieren, kopieren, als Textdatei speichern.
 - **Direkteingabe**: Java-Ausdrücke und Anweisungen direkt ausprobieren.
 - **Beispielprojekte**: Bankkonto, Formen (abstrakte Klasse und Interface), Würfelspiel, Turtle-Grafik und ein Malprogramm mit Maus und Tastatur und ein Rechner mit Swing.
@@ -23,7 +23,11 @@ Eine Lernumgebung für Java, die komplett im Browser läuft. Keine Installation,
 - **Eingabedialoge**: `InputDialog` und `MessageDialog` aus `ch.aplu.util` erscheinen als Dialog.
 - **iPad und Tablet (Touch-Bedienung)**: Die Werkbank erkennt Fingerbedienung über die Geräte-Fähigkeiten (nicht über den Gerätenamen) und schaltet in den Touch-Modus; umschaltbar mit ✋/🖱 in der Kopfzeile, unter ⚙ „Bedienung“ oder per Link `index.html?bedienung=touch` bzw. `?bedienung=maus`. Im Touch-Modus: Tippflächen ab 44 px, Menüs als Auswahlblatt am unteren Rand, langes Tippen statt Rechtsklick (Klassen, Pakete, freie Diagrammfläche, Objekte → Inspektor), Doppeltipp öffnet den Editor, Zwei-Finger-Zoom im Diagramm, waagerecht wischbare Objektleiste. Der Editor hat größere Schrift, eine Sonderzeichen-Leiste über der Bildschirmtastatur (`{ } ( ) [ ] ; = " < > + - * / ! & | .`, Einrücken, Cursor, Rückgängig, Kommentieren) und verwandelt die „intelligente Interpunktion“ von iPadOS („ “ ‚ ‘ — …) zurück. Eingabezeilen bleiben über der Tastatur sichtbar; `JOptionPane` und `InputDialog` nutzen eigene große Dialoge statt `window.prompt`. Im Grafikfenster gibt es ein Steuerkreuz (✥) für Pfeiltasten, Leertaste und Enter sowie einen Tastatur-Knopf (⌨). Projekte lassen sich über „Projekt ▾ → Teilen …“ als ZIP verschicken (AirDrop, Teams, Moodle, IServ), die Werkbank erinnert ans Sichern und bittet den Browser um dauerhaften Speicher.
 - **Als Web-App**: Mit Manifest, App-Symbol und Service Worker lässt sich die Werkbank über „Teilen → Zum Home-Bildschirm“ als Vollbild-App anlegen und läuft danach auch offline.
-- **Projekte speichern**: Alle Projekte werden automatisch im Browser gespeichert und lassen sich unter „Projekt ▾ → Meine Projekte“ öffnen, kopieren oder löschen.
+- **Projekte speichern**: Alle Projekte werden automatisch im Browser gespeichert und lassen sich unter „Projekt ▾ → Meine Projekte“ öffnen, kopieren oder löschen. Mit „Neuer Tab“ sind zwei Projekte gleichzeitig offen; jedes Tab behält sein Projekt auch beim Neuladen. Ist dasselbe Projekt in zwei Tabs offen, warnt die Werkbank.
+- **Klasse aus anderem Projekt übernehmen**: „Projekt ▾ → Klasse aus anderem Projekt übernehmen …“ kopiert ausgewählte Klassen (mit Paket und den Bildern/Klängen, die im Quelltext vorkommen). Gleichnamige Klassen werden nur ersetzt, wenn man sie ausdrücklich anhakt.
+- **Projekt per Link teilen**: „Projekt ▾ → Link zum Projekt / QR-Code …“ erzeugt einen Link, in dem das ganze Projekt steckt (gepackt hinter `#p=`, ohne Server und ohne Anmeldung). Wer ihn öffnet, bekommt eine eigene Kopie unter „Meine Projekte“; öffnet man denselben Link noch einmal, geht es mit der eigenen Fassung weiter. Der **QR-Code** (mit Vollbild für den Beamer und als SVG-Bild zum Speichern) holt eine Aufgabe direkt aufs iPad. Grenzen: Links über etwa 2000 Zeichen kürzen manche Programme; in einen QR-Code passen höchstens 2953 Zeichen, gut scanbar sind etwa 1200 (Bilder und Klänge lassen sich weglassen).
+- **Drucken und PDF**: „Projekt ▾ → Drucken / als PDF …“ (oder `Strg+P`, im Editor für die geöffnete Klasse) druckt das Klassendiagramm und den Quelltext ausgewählter Klassen mit Zeilennummern, wahlweise farbig, jede Klasse auf eigener Seite und mit Namen in der Kopfzeile. Im Druckdialog „Als PDF sichern“ wählen.
+- **Verschiebbare Trennlinie**: Die Linie zwischen Arbeitsbereich und unterer Leiste lässt sich mit Maus oder Finger ziehen (Pfeiltasten, Doppelklick oder Doppeltipp: zurück auf Standard). Die Höhe wird gemerkt.
 - **ZIP-Export und -Import**: „Als ZIP herunterladen“ erzeugt einen Projektordner mit den `.java`-Dateien und einer `package.bluej` (Klassenpositionen), der sich auch in BlueJ öffnen lässt. Beim Import werden ZIP-Dateien und einzelne `.java`-Dateien angenommen, auch echte BlueJ-Projektordner; die Positionen aus `package.bluej` werden übernommen.
 
 ## Unterstützte Java-Teilmenge
@@ -69,6 +73,10 @@ Der automatische Test `tests/ipad.js` emuliert ein iPad in Chromium. Auf echten 
 - [ ] „Zum Home-Bildschirm“: Start als Vollbild-App, danach im Flugmodus öffnen (offline)
 - [ ] dunkles Design
 - [ ] Debugger: Haltepunkt per Fingertipp auf die Zeilennummer, Debugger-Fenster verschieben, Schritt/Fortsetzen
+- [ ] QR-Code vom Beamer mit der Kamera-App scannen: Link öffnet sich in Safari, Projekt erscheint (auch zweimal öffnen: „Mit meiner Fassung weiterarbeiten“)
+- [ ] Projekt-Link per Teams/Moodle/AirDrop verschicken und auf dem iPad öffnen
+- [ ] Drucken: Druckdialog von Safari, PDF in „Dateien“ sichern
+- [ ] Trennlinie mit dem Finger ziehen (quer und hoch)
 
 ## Aufbau
 
@@ -86,6 +94,8 @@ Der automatische Test `tests/ipad.js` emuliert ein iPad in Chromium. Auf echten 
 | `completion.js` | Codevervollständigung (`Strg+Leertaste`) |
 | `diagtools.js` | Diagramm-Hilfen: Vererbungspfeil → `extends`/`implements`, Notizen und README in `package.bluej`/ZIP |
 | `touch.js` | Touch-Bedienung: Bedienmodus erkennen, iPad-Anführungszeichen zurückverwandeln |
+| `share.js` | Projekt per Link: Projekt packen (deflate-raw, Base64url) und aus `#p=…` wieder auslesen |
+| `qr.js` | QR-Code-Erzeuger ohne fremde Bibliothek (Byte-Modus, Version 1 bis 40) |
 | `manifest.webmanifest`, `sw.js`, `icons/` | Web-App: Manifest, Service Worker (offline), App-Symbole |
 | `tests/regression.js` | Regressionstest für den Interpreter: `node tests/regression.js` (vergleicht mit `tests/erwartet.txt`) |
 | `tests/editor-diagramm.js` | Test für Dokumentation, Vervollständigung und Diagramm-Hilfen: `node tests/editor-diagramm.js` |
@@ -93,6 +103,9 @@ Der automatische Test `tests/ipad.js` emuliert ein iPad in Chromium. Auf echten 
 | `tests/debugger.js` | Test des Debuggers im Interpreter (Haltepunkte, Schritte, Aufrufliste, Variablen): `node tests/debugger.js` |
 | `tests/debugger-browser.js` | Test des Debuggers in der Oberfläche mit Maus und im emulierten iPad (Playwright): `node tests/debugger-browser.js` |
 | `tests/ipad.js` | Test der Touch-Bedienung im emulierten iPad (Playwright): `node tests/ipad.js` |
+| `tests/zuruecksetzen.js` | Test für „Zurücksetzen“ im Interpreter: `node tests/zuruecksetzen.js` |
+| `tests/stufe-e.js` | Browsertest für Zurücksetzen, Link, QR-Code, Drucken, Klassen übernehmen, Tabs und Trennlinie (Playwright): `node tests/stufe-e.js` |
+| `tests/qr.js` | QR-Codes aller Größen mit dem unabhängigen Decoder jsQR einlesen (`npm i jsqr`): `node tests/qr.js` |
 | `lib/jszip.min.js` | [JSZip](https://stuk.github.io/jszip/) 3.10.1 für ZIP-Dateien (MIT-Lizenz) |
 
 Inspiriert von den didaktischen Ideen von BlueJ. Unabhängiges Projekt, nicht mit BlueJ verbunden.
