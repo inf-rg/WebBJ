@@ -17,7 +17,7 @@
   --shadow: 0 1px 0 rgba(29,40,35,.06), 0 6px 18px -8px rgba(29,40,35,.25);
   --ed-fs: 13px; --ed-lh: 20px;
   --sc-class: #e9f5e2; --sc-class-b: #a9d39b; --sc-method: #fcf7dc; --sc-method-b: #e0cf7c; --sc-loop: #e5eef9; --sc-loop-b: #9fbde3; --sc-cond: #f8e7ee; --sc-cond-b: #dfa9bf; --sc-block: #eff1ee; --sc-block-b: #c3cdc0;
-  --mark: #ffe08a; --mark-cur: #f5b83d; --brk: #bfe3da; --brk-b: #2c5b55;
+  --mark: #ffe08a; --mark-cur: #f5b83d; --brk: #bfe3da; --brk-b: #2c5b55; --dbg: #d9ecff; --dbg-b: #1f6fc2;
   --ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
@@ -26,14 +26,14 @@
   --obj: #d9a140; --obj-ink: #241806; --obj-edge: #f0c36b; --err: #f08b80; --err-soft: #3f2220; --ok: #79c487;
   --kw: #e08ac4; --str: #8fd19a; --num: #f0a868; --com: #7d8a83; --typ: #7fb8e6; --shadow: 0 1px 0 rgba(0,0,0,.3), 0 8px 20px -8px rgba(0,0,0,.6); color-scheme: dark;
   --sc-class: #1c2a1f; --sc-class-b: #3b6a44; --sc-method: #2a2817; --sc-method-b: #6a6033; --sc-loop: #1a2533; --sc-loop-b: #3b5d82; --sc-cond: #2d1d25; --sc-cond-b: #6e4558; --sc-block: #222a27; --sc-block-b: #3a4842;
-  --mark: #5b4a17; --mark-cur: #8a6a14; --brk: #23514a; --brk-b: #79c4b8; } }
+  --mark: #5b4a17; --mark-cur: #8a6a14; --brk: #23514a; --brk-b: #79c4b8; --dbg: #1d3550; --dbg-b: #6fb2f5; } }
 :root[data-theme="dark"] {
   --ground: #151a18; --grid: #202825; --panel: #1b2220; --panel-2: #212a27; --ink: #e2eae4; --muted: #94a39b; --line: #34413b;
   --card: #1f2826; --head: #3e8a80; --head-ink: #f3faf6; --accent: #4fa397; --accent-ink: #0d1513; --accent-soft: #23423d;
   --obj: #d9a140; --obj-ink: #241806; --obj-edge: #f0c36b; --err: #f08b80; --err-soft: #3f2220; --ok: #79c487;
   --kw: #e08ac4; --str: #8fd19a; --num: #f0a868; --com: #7d8a83; --typ: #7fb8e6; --shadow: 0 1px 0 rgba(0,0,0,.3), 0 8px 20px -8px rgba(0,0,0,.6); color-scheme: dark;
   --sc-class: #1c2a1f; --sc-class-b: #3b6a44; --sc-method: #2a2817; --sc-method-b: #6a6033; --sc-loop: #1a2533; --sc-loop-b: #3b5d82; --sc-cond: #2d1d25; --sc-cond-b: #6e4558; --sc-block: #222a27; --sc-block-b: #3a4842;
-  --mark: #5b4a17; --mark-cur: #8a6a14; --brk: #23514a; --brk-b: #79c4b8; }
+  --mark: #5b4a17; --mark-cur: #8a6a14; --brk: #23514a; --brk-b: #79c4b8; --dbg: #1d3550; --dbg-b: #6fb2f5; }
 
 [hidden] { display: none !important; }
 html, body { height: 100%; }
@@ -179,6 +179,14 @@ textarea.notetext.mono { font-family: var(--mono); font-size: 13px; min-height: 
 .ed-body { position: relative; flex: 1; display: flex; min-height: 0; }
 .gutter { flex: none; width: calc(var(--ed-fs) * 2.4 + 14px); overflow: hidden; background: var(--panel-2); border-right: 1px solid var(--line); color: var(--muted); font-family: var(--mono); font-size: var(--ed-fs); line-height: var(--ed-lh); text-align: right; padding: 8px 8px 8px 0; box-sizing: border-box; user-select: none; }
 .gutter div.err { color: var(--err); font-weight: 600; }
+/* Debugger: Haltepunkte (Klick auf die Zeilennummer) und aktuelle Zeile */
+.gutter { width: calc(var(--ed-fs) * 2.4 + 30px); cursor: pointer; }
+.gutter div { position: relative; }
+.gutter div.bp::before { content: ""; position: absolute; left: 6px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--err); box-shadow: 0 0 0 1.5px var(--card); }
+.gutter div.cur { color: var(--ink); font-weight: 600; }
+.gutter div.cur::after { content: ""; position: absolute; left: 18px; top: 50%; margin-top: -6px; border: 6px solid transparent; border-left: 9px solid var(--dbg-b); border-right-width: 0; }
+@media (hover: hover) { :root:not([data-bedienung="touch"]) .gutter div[data-l]:hover:not(.bp)::before { content: ""; position: absolute; left: 6px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--err); opacity: .25; } }
+.ed-scroll pre .l.dbg { background: var(--dbg); box-shadow: inset 3px 0 0 var(--dbg-b); margin-inline: -12px; padding-inline: 12px; }
 .ed-scroll { position: relative; flex: 1; min-width: 0; }
 .ed-scroll pre, .ed-scroll textarea { position: absolute; inset: 0; margin: 0; padding: 8px 12px; box-sizing: border-box; font-family: var(--mono); font-size: var(--ed-fs); line-height: var(--ed-lh); tab-size: 4; white-space: pre; border: 0; overflow: hidden; }
 .ed-scroll pre { pointer-events: none; color: var(--ink); }
@@ -247,6 +255,29 @@ textarea.notetext.mono { font-family: var(--mono); font-size: 13px; min-height: 
 .term-head { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; background: var(--head); color: var(--head-ink); cursor: grab; touch-action: none; user-select: none; flex: none; }
 .term-head:active { cursor: grabbing; }
 .term-win .console { background: var(--card); }
+/* Debugger-Fenster */
+.dbg-win { position: fixed; z-index: 45; display: flex; flex-direction: column; width: min(520px, calc(100vw - 24px)); height: min(420px, calc(100vh - 120px)); min-width: 280px; min-height: 180px; resize: both; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 18px 44px -16px rgba(0,0,0,.5); }
+.dbg-win[hidden] { display: none; }
+.dbg-tools { display: flex; flex-wrap: wrap; gap: 5px; padding: 7px 8px; border-bottom: 1px solid var(--line); background: var(--panel-2); flex: none; }
+.dbg-tools .btn:disabled { opacity: .45; cursor: default; }
+.dbg-status { padding: 6px 10px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); flex: none; }
+.dbg-status.paused { color: var(--ink); background: var(--dbg); }
+.dbg-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(130px, 2fr) minmax(0, 3fr); overflow: hidden; }
+.dbg-body > div { overflow: auto; padding: 4px 0 8px; }
+.dbg-stack { border-right: 1px solid var(--line); }
+.dbg-win h3 { margin: 6px 10px 3px; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.dbg-win h3 .refbtn { text-transform: none; letter-spacing: 0; margin-left: 6px; }
+.dbg-frames { list-style: none; margin: 0; padding: 0 4px; }
+.dbg-frames button { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink); font-family: var(--mono); font-size: 12.5px; padding: 5px 6px; border-radius: 5px; cursor: pointer; }
+.dbg-frames button small { display: block; color: var(--muted); font-family: var(--ui); font-size: 11.5px; }
+.dbg-frames button:hover { background: var(--panel-2); }
+.dbg-frames button[aria-current="true"] { background: var(--dbg); box-shadow: inset 3px 0 0 var(--dbg-b); }
+.dbg-win table.insp { font-size: 12.5px; }
+.dbg-win table.insp td { padding: 3px 6px; }
+.dbg-win .none { margin: 0 10px; color: var(--muted); font-size: 12.5px; }
+@media (max-width: 520px) { .dbg-body { grid-template-columns: 1fr; } .dbg-stack { border-right: 0; border-bottom: 1px solid var(--line); max-height: 40%; } }
+.runbar.paused #btnHalt { display: none; }
+.runbar.paused .stripes { animation: none; border-color: var(--dbg-b); background: repeating-linear-gradient(90deg, var(--dbg-b) 0 4px, transparent 4px 8px); }
 .menu button.chk::before { content: '☐ '; } .menu button.chk.on::before { content: '☑ '; }
 .pad .console { flex: 1; }
 .pad-in { display: flex; gap: 6px; border-top: 1px solid var(--line); padding: 6px 8px; align-items: center; }
@@ -409,6 +440,13 @@ button, .btn, .obj, .menu button { touch-action: manipulation; -webkit-tap-highl
 .ed-keys button.act { font-family: var(--ui); font-size: 14px; color: var(--accent); }
 .ed-keys .gap { flex: none; width: 6px; }
 :root[data-bedienung="touch"] .gutter div { padding-block: 0; }
+/* 32.4: Zeilennummern mit großer Tippfläche für Haltepunkte */
+:root[data-bedienung="touch"] .gutter { width: calc(var(--ed-fs) * 2.4 + 44px); }
+:root[data-bedienung="touch"] .gutter div.bp::before { left: 8px; width: 14px; height: 14px; margin-top: -7px; }
+:root[data-bedienung="touch"] .gutter div.cur::after { left: 25px; }
+:root[data-bedienung="touch"] .dbg-tools .btn { min-height: 44px; padding-inline: 12px; font-size: 15px; }
+:root[data-bedienung="touch"] .dbg-frames button { padding: 10px 8px; font-size: 14px; }
+:root[data-bedienung="touch"] .dbg-win { width: min(560px, calc(100vw - 24px)); height: min(480px, calc(100vh - 120px)); }
 /* Steuerkreuz und Tastatur im Grafikfenster */
 .gfx-pad { position: absolute; right: 8px; bottom: 8px; display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px) auto; gap: 6px; z-index: 3; }
 .gfx-pad button { border: 1px solid rgba(0,0,0,.25); background: rgba(255,255,255,.82); color: #1d2823; border-radius: 10px; font-size: 22px; touch-action: none; -webkit-user-select: none; user-select: none; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
@@ -440,7 +478,7 @@ button, .btn, .obj, .menu button { touch-action: manipulation; -webkit-tap-highl
       <span class="proj" id="projName"></span>
     </div>
     <div class="actions">
-      <div class="runbar" id="runBar" role="status" hidden><span class="stripes" aria-hidden="true"></span><span>Programm läuft …</span><button class="btn small stop" id="btnStop" type="button" title="Laufendes Programm beenden">■ Beenden</button></div>
+      <div class="runbar" id="runBar" role="status" hidden><span class="stripes" aria-hidden="true"></span><span id="runText">Programm läuft …</span><button class="btn small" id="btnHalt" type="button" title="Programm anhalten und im Debugger ansehen">⏸ Anhalten</button><button class="btn small stop" id="btnStop" type="button" title="Laufendes Programm beenden">■ Beenden</button></div>
       <button class="btn" id="btnNewClass" type="button">+ Neue Klasse</button>
       <button class="btn primary" id="btnCompile" type="button">Übersetzen</button>
       <button class="btn" id="btnProject" type="button" aria-haspopup="menu">Projekt ▾</button>
@@ -563,6 +601,21 @@ button, .btn, .obj, .menu button { touch-action: manipulation; -webkit-tap-highl
 <section class="term-win" id="termWin" role="dialog" aria-label="Terminal" hidden>
   <header class="term-head" id="termHead"><span class="gfx-title">Terminal</span><button type="button" class="gfx-btn term-opt" id="termWinOpts" title="Optionen" aria-label="Terminal-Optionen" aria-haspopup="menu">☰</button><button type="button" class="gfx-btn" id="termWinClose" title="Terminal schließen" aria-label="Terminal schließen">✕</button></header>
   <div class="term-slot" id="termSlot"></div>
+</section>
+<section class="dbg-win" id="dbgWin" role="dialog" aria-label="Debugger" hidden>
+  <header class="term-head" id="dbgHead"><span class="gfx-title">Debugger</span><button type="button" class="gfx-btn" id="dbgClose" title="Debugger schließen" aria-label="Debugger schließen">✕</button></header>
+  <div class="dbg-tools" role="toolbar" aria-label="Debugger-Steuerung">
+    <button class="btn small" id="dbgHalt" type="button" title="Laufendes Programm anhalten">⏸ Anhalten</button>
+    <button class="btn small" id="dbgStep" type="button" title="Nächste Zeile ausführen – Methodenaufrufe laufen am Stück (F8)">Schritt</button>
+    <button class="btn small" id="dbgInto" type="button" title="Nächste Zeile ausführen und in aufgerufene Methoden hineingehen (F7)">Schritt hinein</button>
+    <button class="btn small" id="dbgCont" type="button" title="Weiterlaufen bis zum nächsten Haltepunkt (F9)">▶ Fortsetzen</button>
+    <button class="btn small stop" id="dbgStop" type="button" title="Programm beenden">■ Beenden</button>
+  </div>
+  <div class="dbg-status" id="dbgStatus" role="status"></div>
+  <div class="dbg-body">
+    <div class="dbg-stack"><h3>Aufrufliste</h3><ol class="dbg-frames" id="dbgFrames"></ol></div>
+    <div class="dbg-vars" id="dbgVars"></div>
+  </div>
 </section>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="modalRoot"></div>

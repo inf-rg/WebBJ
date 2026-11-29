@@ -1,5 +1,5 @@
 // Regressionstest für den Interpreter (Node.js, ohne Browser):
-//   node tests/regression.js            vergleicht mit tests/erwartet.txt (normaler und unterbrechbarer Lauf)
+//   node tests/regression.js            vergleicht mit tests/erwartet.txt (normaler, unterbrechbarer Lauf und Lauf mit Debugger)
 //   node tests/regression.js --update   schreibt tests/erwartet.txt neu (nur nach geprüften Änderungen!)
 // Durchläuft alle Beispielprojekte und tests/programme.js: Objekte der Objektleiste erzeugen,
 // statische Methoden und Methoden ohne Parameter aufrufen, Direkteingaben auswerten.
@@ -18,7 +18,7 @@ const rt = new R.Runtime({ out: (s, e) => log.push((e ? 'ERR ' : 'OUT ') + s), g
 const progs = [...ctx.WB_EXAMPLES, ...require('./programme.js')];
 let mode = 'sync';
 async function call(fn, gfn) {
-  if (mode === 'async') return await rt.runAsync(gfn);
+  if (mode === 'async' || mode === 'debug') return await rt.runAsync(gfn);
   return rt.run(fn);
 }
 function show(r) { const c = { ...r }; if (c.value !== undefined) c.value = rt.isRef(c.value) ? '<' + rt.typeNameOf(c.value) + '>' : rt.displayValue(c.value); return JSON.stringify(c); }
@@ -33,7 +33,7 @@ async function runAll() {
     const env = new R.Env(null);
     const bench = [];
     for (const b of p.bench || []) {
-      const r = mode === 'async' ? await rt.evalSnippetAsync(b.expr, env) : rt.evalSnippet(b.expr, env);
+      const r = mode !== 'sync' ? await rt.evalSnippetAsync(b.expr, env) : rt.evalSnippet(b.expr, env);
       log.push('bench ' + b.name + ' ' + show(r));
       if (r.ok) { env.declare(b.name, rt.typeOfValue(r.value), r.value); bench.push(r.value); }
     }
@@ -62,7 +62,7 @@ async function runAll() {
       log.push('str ' + JSON.stringify(rt.run(() => rt.str(o))));
     }
     for (const snip of ['1 + 2 * 3', 'int q = 5; q * q', '"a".length() + Math.abs(-3)', 'new java.util.ArrayList<String>()', 'for (int i = 0; i < 3; i++) System.out.print(i);']) {
-      const r = mode === 'async' ? await rt.evalSnippetAsync(snip, env) : rt.evalSnippet(snip, env);
+      const r = mode !== 'sync' ? await rt.evalSnippetAsync(snip, env) : rt.evalSnippet(snip, env);
       log.push('snip ' + snip + ' ' + show(r));
     }
   }
@@ -71,11 +71,15 @@ async function runAll() {
 (async () => {
   // Jede Variante läuft in einem eigenen Prozess (gleiche Objekt-Nummern für toString)
   const raw = process.argv.indexOf('--raw');
-  if (raw >= 0) { mode = process.argv[raw + 1]; process.stdout.write(await runAll()); return; }
+  if (raw >= 0) {
+    mode = process.argv[raw + 1];
+    // Debugger-Modus: ein Haltepunkt, der nie erreicht wird, schaltet die schnellen Wege ab (jede Anweisung über exec)
+    if (mode === 'debug') rt.setBreakpoints('keine-datei', new Set([1]));
+    process.stdout.write(await runAll()); return; }
   const { execFileSync } = require('child_process');
   const runMode = (m) => execFileSync(process.execPath, [__filename, '--raw', m], { encoding: 'utf8', maxBuffer: 1 << 26 });
   const file = path.join(__dirname, 'erwartet.txt');
-  const sync = runMode('sync'), asyn = runMode('async');
+  const sync = runMode('sync'), asyn = runMode('async'), dbg = runMode('debug');
   if (process.argv.includes('--update')) { fs.writeFileSync(file, sync); console.log('erwartet.txt neu geschrieben'); return; }
   // Im unterbrechbaren Lauf warten Turtle.sleep/delay wirklich, statt einen Grafikbefehl aufzuzeichnen
   const noSleep = (t) => t.split('\n').filter(l => !/^OP 0 \{"t":"sleep"/.test(l)).join('\n');
@@ -89,5 +93,6 @@ async function runAll() {
   };
   cmp('Normaler Lauf', sync, exp);
   cmp('Unterbrechbarer Lauf', noSleep(asyn), noSleep(exp));
+  cmp('Lauf mit Debugger', noSleep(dbg), noSleep(exp));
   process.exit(bad ? 1 : 0);
 })();

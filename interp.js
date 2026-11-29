@@ -889,6 +889,9 @@ class Runtime {
     this.steps = 0; this.depth = 0; this.line = 0; this.callStack = [];
     this.nextYield = 0;      // bei diesem Schrittstand gibt der Generator die Kontrolle ab (yield TICK)
     this.task = null;        // laufendes (unterbrechbares) Programm, siehe runAsync
+    // Debugger (siehe „Debugger“ weiter unten): Haltepunkte je Datei, Schrittmodus, Pause
+    this.dbgOn = false; this.bps = new Map(); this.stepMode = 'run'; this.stepDepth = 0;
+    this.dbgResume = null; this.paused = null; this.syncNest = 0; this.dbgLast = null;
     this.classes = new Map();
     this.installNatives();
     for (const ext of Runtime.extensions) ext(this);
@@ -1167,6 +1170,10 @@ class Runtime {
   // eingebauten Methoden heraus, z. B. compareTo beim Sortieren). Hier gilt weiter
   // die Schrittgrenze gegen Endlosschleifen, weil die Oberfläche währenddessen steht.
   runSync(g) {
+    this.syncNest++;
+    try { return this.runSyncInner(g); } finally { this.syncNest--; }
+  }
+  runSyncInner(g) {
     const base = this.steps;
     let send, err = null;
     for (;;) {
@@ -1264,6 +1271,7 @@ class Runtime {
   // Ereignis-Code (Generator) ausführen: während ein Programm läuft sofort, sonst als eigener Lauf
   fireGen(gen, name, label) {
     const io = this.io;
+    if (this.paused) return;   // am Haltepunkt angehalten: Ereignisse fallen weg (wie ein blockierter Ereignis-Thread)
     if (this.task) {
       const r = this.run(() => this.runSync(gen()));
       if (io.onEvent) { try { io.onEvent(r, label || name); } catch (e) { } }
@@ -1278,8 +1286,102 @@ class Runtime {
     const t = this.task; if (!t) return false;
     t.stopped = true; this.task = null;
     this.depth = 0; this.callStack = [];
+    this.dbgResume = null; this.paused = null; this.stepMode = 'run'; this.dbgLast = null; this.updateDbg();
     t.finish({ ok: false, stopped: true, message: 'Programm wurde beendet' });
     return true;
+  }
+  // ------------------------------------------------ Debugger
+  // Ist ein Haltepunkt gesetzt oder wird schrittweise ausgeführt, läuft jede Anweisung über
+  // exec (die schnellen Wege execSimple/nativeFast werden abgeschaltet, dazu pureEpoch++).
+  // Vor jeder Anweisung prüft dbgHit, ob angehalten wird; dbgPause liefert dann ein Suspend,
+  // das erst weiterläuft, wenn die Oberfläche debugContinue aufruft. Verschachtelte, synchrone
+  // Läufe (runSync, z. B. toString() in einer Ausgabe) halten nie an.
+  setBreakpoints(fileId, lines) {
+    if (lines && lines.size) this.bps.set(fileId, new Set(lines)); else this.bps.delete(fileId);
+    this.updateDbg();
+  }
+  clearBreakpoints() { this.bps.clear(); this.updateDbg(); }
+  // Zeilen einer Datei, an denen das Programm anhalten kann (Anweisungen in Methoden, Konstruktoren, Initialisierern)
+  statementLines(fileId) {
+    const decls = this.userClasses.filter(c => c.fileId === fileId && c.decl).map(c => c.decl);
+    if (!decls.length) return null;
+    const lines = new Set(), seen = new Set();
+    const STMT = new Set(['Local', 'Expr', 'If', 'While', 'DoWhile', 'For', 'ForEach', 'Return', 'Yield', 'Break', 'Continue', 'Throw', 'Try', 'Switch']);
+    const walk = (n) => {
+      if (!n || typeof n !== 'object' || seen.has(n)) return;
+      seen.add(n);
+      if (Array.isArray(n)) { for (const x of n) walk(x); return; }
+      if (STMT.has(n.k) && n.line) lines.add(n.line);
+      for (const key in n) { if (key[0] === '$') continue; const v = n[key]; if (v && typeof v === 'object') walk(v); }
+    };
+    for (const d of decls) { walk(d.methods); walk(d.ctors); walk(d.inits); for (const f of d.fields || []) if (f.init) walk(f.init); }
+    return lines;
+  }
+  updateDbg() {
+    const on = this.bps.size > 0 || this.stepMode !== 'run';
+    if (on !== this.dbgOn) { this.dbgOn = on; pureEpoch++; }
+  }
+  dbgHit(line, ctx) {
+    if (this.syncNest || !this.task) return false;
+    const cls = ctx.cls; if (!cls || !cls.fileId) return false;   // eingebaute Klassen, Direkteingabe
+    const n = this.callStack.length, f = this.callStack[n - 1];
+    if (f) { f.ctx = ctx; f.line = line; f.fileId = cls.fileId; }
+    // mehrere Anweisungen in derselben Zeile: nur einmal anhalten
+    const L = this.dbgLast;
+    if (L && L.line === line && L.fileId === cls.fileId && L.depth === n && L.frame === f) return false;
+    this.dbgLast = { line, fileId: cls.fileId, depth: n, frame: f };
+    const m = this.stepMode;
+    if (m === 'into' || (m === 'over' && n <= this.stepDepth)) return true;
+    const s = this.bps.get(cls.fileId);
+    return !!(s && s.has(line));
+  }
+  dbgPause(line) {
+    const io = this.io;
+    this.stepMode = 'run';
+    return new Suspend(() => this.whenGfxIdle().then(() => new Promise((res) => {
+      if (!this.task) return;
+      this.dbgResume = res;
+      this.paused = this.debugState(line);
+      if (io.onDebugPause) { try { io.onDebugPause(this.paused); } catch (e) { } }
+    })), () => undefined);
+  }
+  // Weiter nach einer Pause: 'run' (Fortsetzen), 'over' (Schritt), 'into' (Schritt hinein)
+  debugContinue(mode) {
+    const res = this.dbgResume; if (!res) return false;
+    this.dbgResume = null; this.paused = null;
+    this.stepMode = mode || 'run'; this.stepDepth = this.callStack.length;
+    this.updateDbg();
+    res(); return true;
+  }
+  // „Anhalten“: beim nächsten Schritt im eigenen Code stehen bleiben
+  debugHalt() { if (!this.task || this.paused) return false; this.stepMode = 'into'; this.dbgLast = null; this.updateDbg(); this.yieldSoon(); return true; }
+  // Zustand für das Debugger-Fenster: Aufrufliste (oben = aktuelle Methode)
+  debugState(line) {
+    const frames = [];
+    let ln = line;
+    for (let i = this.callStack.length - 1; i >= 0; i--) {
+      const f = this.callStack[i];
+      const fl = i === this.callStack.length - 1 ? line : (f.line || ln);
+      frames.push({ index: i, cls: f.cls, method: f.method, line: fl, fileId: f.fileId || (this.classes.get(f.cls) || {}).fileId || null, hasCtx: !!f.ctx });
+      ln = f.callLine;
+    }
+    const top = frames[0] || {};
+    return { line, fileId: top.fileId || null, cls: top.cls || null, frames };
+  }
+  // Variablen eines Rahmens der Aufrufliste: lokale Variablen, Attribute von this, statische Variablen
+  debugVars(index) {
+    const f = this.callStack[index]; const ctx = f && f.ctx;
+    const out = { locals: [], self: null, selfRows: [], statics: [], cls: null };
+    if (!ctx) return out;
+    const envs = []; for (let e = ctx.env; e; e = e.parent) envs.unshift(e);
+    const seen = new Map();
+    for (const e of envs) for (const [name, v] of e.vars) { if (v.value === UNINIT) continue; seen.set(name, { name, type: v.type ? typeStr(v.type) : '', value: v.value }); }
+    out.locals = [...seen.values()];
+    if (ctx.self && !ctx.isStatic) { out.self = ctx.self; out.selfRows = this.inspect(ctx.self).rows; }
+    const c = ctx.cls;
+    out.cls = c ? c.name : null;
+    if (c && c.decl && c.staticInit) for (const fl of c.fieldList) if (fl.static && !fl.enumConst) out.statics.push({ name: fl.name, type: typeStr(fl.type), vis: fl.vis, value: c.staticValues[fl.name] });
+    return out;
   }
   // Beim nächsten Schritt die Kontrolle abgeben (z. B. wenn die Grafik hinterherhängt)
   yieldSoon() { this.nextYield = 0; }
@@ -1817,6 +1919,7 @@ class Runtime {
   *exec(s, ctx) {
     if (++this.steps >= this.nextYield) yield TICK;
     this.line = s.line;
+    if (this.dbgOn && s.k !== 'Block' && this.dbgHit(s.line, ctx)) yield this.dbgPause(s.line);
     switch (s.k) {
       case 'Block': {
         const c2 = { ...ctx, env: new Env(ctx.env) };
@@ -1863,7 +1966,9 @@ class Runtime {
       case 'Empty': return;
       case 'If': if (isPure(s.c) ? this.cond(s.c, ctx) : yield* this.condG(s.c, ctx)) yield* this.exec(s.a, ctx); else if (s.b) yield* this.exec(s.b, ctx); return;
       case 'While': {
-        while (isPure(s.c) ? this.cond(s.c, ctx) : yield* this.condG(s.c, ctx)) {
+        for (let it = 0; ; it++) {
+          if (it && this.dbgOn) { this.line = s.line; if (this.dbgHit(s.line, ctx)) yield this.dbgPause(s.line); }
+          if (!(isPure(s.c) ? this.cond(s.c, ctx) : yield* this.condG(s.c, ctx))) break;
           try { if (s.body.$se === pureEpoch ? s.body.$s : this.markSimple(s.body)) this.execSimple(s.body, ctx); else yield* this.exec(s.body, ctx); } catch (e) { if (e === BREAK) break; if (e === CONTINUE) continue; throw e; }
           if (++this.steps >= this.nextYield) yield TICK;
         }
@@ -1879,7 +1984,9 @@ class Runtime {
       case 'For': {
         const c2 = { ...ctx, env: new Env(ctx.env) };
         for (const i of s.init) yield* this.exec(i, c2);
-        for (; !s.c || (isPure(s.c) ? this.cond(s.c, c2) : yield* this.condG(s.c, c2));) {
+        for (let it = 0; ; it++) {
+          if (it && this.dbgOn) { this.line = s.line; if (this.dbgHit(s.line, c2)) yield this.dbgPause(s.line); }
+          if (s.c && !(isPure(s.c) ? this.cond(s.c, c2) : yield* this.condG(s.c, c2))) break;
           this.line = s.line;
           if (++this.steps >= this.nextYield) yield TICK;
           try { if (s.body.$se === pureEpoch ? s.body.$s : this.markSimple(s.body)) this.execSimple(s.body, c2); else yield* this.exec(s.body, c2); } catch (e) { if (e === BREAK) break; if (e !== CONTINUE) throw e; }
@@ -1912,6 +2019,7 @@ class Runtime {
         else this.rtError(`for-each geht nur über Arrays, Listen und Iterable-Objekte, nicht über ${this.typeNameOf(coll)}`, s.line);
         for (let i = 0; i < items.length; i++) {
           if (live !== null && items.length !== live) this.throwJava('ConcurrentModificationException', 'Liste wurde während der for-each-Schleife verändert');
+          if (i && this.dbgOn) { this.line = s.line; if (this.dbgHit(s.line, ctx)) yield this.dbgPause(s.line); }
           const c2 = { ...ctx, env: new Env(ctx.env) };
           const t = s.type.name === 'var' ? this.typeOfValue(items[i]) : s.type;
           c2.env.declare(s.name, t, s.type.name === 'var' ? items[i] : this.coerce(items[i], s.type, s.line));
@@ -1999,6 +2107,7 @@ class Runtime {
   }
   markSimple(s) {
     let r = false;
+    if (this.dbgOn) { s.$c = false; s.$se = pureEpoch; return (s.$s = false); }   // Debugger: jede Anweisung einzeln
     switch (s.k) {
       case 'Expr': {
         r = isPure(s.e);
