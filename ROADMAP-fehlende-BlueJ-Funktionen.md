@@ -1,13 +1,15 @@
 # Java-Werkbank: Was im Vergleich zu BlueJ noch fehlt
 
-Stand: 28.11.2026, nach dem Pull Request zu Stufe B (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
+Stand: 29.11.2026, nach den Pull Requests #9 (Stufe B) und #10 (Stufe F) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
 
 **Aufwand:** S = eine kurze Sitzung · M = ein bis zwei Sitzungen · L = mehrere Sitzungen · XL = größeres Vorhaben über viele Sitzungen.
 **Nutzen:** ★★★ fast jede Unterrichtsstunde · ★★ regelmäßig · ★ gelegentlich / Oberstufe.
 
 ## Was schon gut abgedeckt ist
 
-Klassendiagramm mit automatischen Pfeilen, Editor mit Zeilennummern, Hervorhebung, Einrücken und deutschen Fehlermeldungen, Objektleiste (Methoden aufrufen, auch geerbte, Inspizieren, Klassenvariablen), Direkteingabe (Codepad) mit Verlauf, Ergebnis auf die Objektleiste legen, Generics-Syntax, `enum`, Ausnahmen, `printf`/`String.format`, `ArrayList`/`HashMap`/`HashSet`/`TreeMap`/`LinkedList`, Speichern im Browser, ZIP-Austausch mit echtem BlueJ, APLU-Turtle/GPanel.
+Klassendiagramm mit automatischen Pfeilen, Editor mit Zeilennummern, Hervorhebung, Einrücken und deutschen Fehlermeldungen, Objektleiste (Methoden aufrufen, auch geerbte, Inspizieren, Klassenvariablen), Direkteingabe (Codepad) mit Verlauf, Ergebnis auf die Objektleiste legen, Generics-Syntax, `enum`, Ausnahmen, `printf`/`String.format`, `ArrayList`/`HashMap`/`HashSet`/`TreeMap`/`LinkedList`, Speichern im Browser, ZIP-Austausch mit echtem BlueJ, APLU-Turtle/GPanel mit Maus, Tastatur, Bildern und Klängen, Terminalfenster, innere/anonyme Klassen und Lambdas, Pakete, Swing, Editor mit Bereichsfärbung, Dokumentationsansicht und Codevervollständigung, Bedienung auf Schüler-iPads und Web-App für den Home-Bildschirm.
+
+**Noch offen in Kürze:** 2.3 Zurücksetzen, 3 Debugger, 7 JUnit, Stufe E (25–27), Stufe G (37–44) und einige Restpunkte aus Stufe F.
 
 ## Der wichtigste Umbau vorab
 
@@ -60,72 +62,18 @@ Erledigt (Punkte 20 bis 24, siehe unten).
 25. **Projekt per Link teilen** (M): Projekt in die URL kodieren, damit Schülerinnen und Schüler eine Aufgabe mit einem Klick öffnen.
 26. **Drucken/PDF** von Quelltext und Klassendiagramm (S–M, BlueJ kann das auch).
 27. **Mehrere Projekte gleichzeitig / Klasse aus anderem Projekt übernehmen** (S–M).
-28. **Tablet-Bedienung** (M): Rechtsklick-Menüs per langem Tippen, größere Bedienelemente.
+28. ~~**Tablet-Bedienung**~~ (erledigt mit Stufe F, Punkte 29 bis 36, siehe unten)
+
+Punkt 25 ist Voraussetzung für 34.5 (QR-Code) und für Aufgaben-Links mit `?abgabe=1` in Stufe G (37.1, 44.4).
 
 ## Stufe F: Schüler-iPads (Touch-Bedienung)
 
-Verfeinert Punkt 28 in kleine Schritte. Ausgangslage im Code: Diagramm, Fenster und Grafik nutzen schon Pointer-Events (Antippen einer Klasse öffnet ihr Menü, Ziehen verschiebt sie), der Editor hat `autocorrect`/`autocapitalize` aus. Es fehlen vor allem eine Umschaltung, größere Tippflächen, Hilfen für die Bildschirmtastatur und sicheres Speichern.
+Erledigt (Punkte 29 bis 36, siehe unten). Verfeinert Punkt 28. Noch offen:
 
-**Geräteerkennung:** Ja, aber über Fähigkeiten statt über den Gerätenamen. iPadOS meldet sich in Safari als Mac, der User-Agent taugt also nicht. Zuverlässig sind `matchMedia('(pointer: coarse)')` und `(hover: none)` (Hauptbedienung ist der Finger) sowie `navigator.maxTouchPoints > 1` (erkennt auch das „Mac“-iPad). Nicht erkennbar ist, ob eine Tastaturhülle angeschlossen ist; ein iPad mit Trackpad kann auch wie ein Mausgerät wirken. Deshalb: automatisch vorschlagen, manuell umschaltbar.
-
-29. **Bedienmodus: automatisch erkennen und manuell umschalten** (S, ★★★)
-    1. Einstellung „Bedienung: Automatisch / Maus und Tastatur / Touch (Tablet)“ im Einstellungsdialog, gespeichert mit den übrigen Einstellungen.
-    2. „Automatisch“ per Feature-Erkennung wie oben beschrieben, ohne User-Agent.
-    3. Modus als Attribut am Wurzelelement (`data-bedienung="touch"`); alle Touch-Anpassungen hängen nur daran. Umschalten wirkt sofort, ohne Neuladen.
-    4. Schnellumschalter in der Kopfzeile (Symbol Hand/Maus) und URL-Parameter `?bedienung=touch` für Lehrer-Links (passt zu Punkt 25).
-    5. Einmaliger Hinweis „Tablet-Modus einschalten?“, wenn im Maus-Modus Fingertipps erkannt werden (`pointerType === 'touch'`), und umgekehrt.
-
-30. **Größere Bedienelemente und iPad-Layout** (S–M, ★★★)
-    1. Im Touch-Modus mindestens 44 × 44 px Tippfläche für Knöpfe, Menüeinträge, Objekte auf der Objektleiste und Fensterknöpfe (Schließen bei Terminal, Grafik, Swing).
-    2. Hover-Effekte nur bei `@media (hover: hover)`, sonst „kleben“ Hervorhebungen nach dem Tippen.
-    3. Umbruchgrenze prüfen: Das iPad im Hochformat (820–834 px) fällt heute unter die Handy-Ansicht (< 860 px). Hochformat: Diagramm oben, Editor als Vollbild mit deutlichem „← Diagramm“-Knopf. Querformat (1080–1366 px): Diagramm und Editor nebeneinander.
-    4. Split View und Slide Over (Fensterbreite ca. 320–700 px) prüfen.
-    5. Doppeltipp-Zoom und versehentliches Markieren auf Bedienflächen verhindern (`touch-action: manipulation`, `user-select: none` an Knöpfen), Pinch-Zoom der Seite aber erlauben (Barrierefreiheit).
-    6. Optional: Trennlinie zwischen Arbeitsbereich und unterem Bereich mit dem Finger verschiebbar.
-
-31. **Diagramm und Objektleiste mit dem Finger** (M, ★★★)
-    1. Ziehschwelle bei Fingerbedienung von 5 auf ca. 10 px erhöhen, damit ein Tipp nicht als Verschieben zählt (Tippen öffnet das Menü schon heute).
-    2. Langes Tippen (ca. 0,5 s) als Ersatz für den Rechtsklick überall, wo es ein Kontextmenü gibt (Klassen, Pakete, Objekte); iPadOS löst `contextmenu` nicht zuverlässig aus, daher eigener Zeitgeber über Pointer-Events.
-    3. Doppeltipp zum Öffnen des Editors mit eigener Erkennung statt `dblclick`; „Bearbeiten“ als erster, großer Eintrag im Klassenmenü.
-    4. Menüs im Touch-Modus als großes Auswahlblatt (unten bzw. am Finger), mit Schließen durch Tippen daneben.
-    5. Freie Diagrammfläche mit einem Finger verschieben, mit zwei Fingern zoomen (gemeinsam mit Punkt 14.3).
-    6. Objektleiste waagerecht wischbar; Inspektor per langem Tippen auf ein Objekt.
-    7. Gut sichtbarer Knopf „+ Klasse“ (und „+ Paket“) statt nur über Menüs.
-
-32. **Editor mit Bildschirmtastatur** (M–L, ★★★)
-    1. Symbolleiste über der Tastatur mit `{ } ( ) [ ] ; = " < > + - * / ! & | .`, Einrücken/Ausrücken, Cursor ← →, Rückgängig/Wiederholen und Ein-/Auskommentieren. Auf der deutschen iPad-Tastatur liegen Klammern und Semikolon nur auf der Zahlen-/Symbolebene, die Leiste spart also viele Umschaltungen.
-    2. Editorhöhe an die eingeblendete Tastatur anpassen (`visualViewport`), damit die Cursorzeile sichtbar bleibt.
-    3. „Intelligente Interpunktion“ von iPadOS abfangen: typografische Anführungszeichen („ “ ‚ ‘) zu `"` und `'` sowie Gedankenstrich (aus `--`, z. B. bei `i--`) zurückverwandeln (`beforeinput`/`input`), mit deutscher Meldung, falls es doch durchrutscht. Hinweis für Lehrkräfte: per Einstellungen oder MDM abschaltbar.
-    4. Im Touch-Modus größere Schrift und Zeilenhöhe als Voreinstellung; Zeilennummern mit großer Tippfläche (wichtig für Haltepunkte, Punkt 3).
-    5. Prüfen, dass die farbige Hervorhebung über dem Textfeld Lupe, Cursorziehen und Auswahlgriffe von iPadOS nicht stört.
-    6. Fehlermeldung antippen springt in die Zeile; Codevervollständigung (Punkt 13) als antippbare Vorschlagsleiste.
-    7. Hardwaretastatur (Smart/Magic Keyboard): Befehlstaste wie Strg testen, Tab-Taste darf den Fokus nicht verlassen.
-
-33. **Direkteingabe, Terminal, Grafik und Dialoge auf dem iPad** (S–M, ★★)
-    1. Eingabezeilen von Direkteingabe und Terminal bleiben über der Tastatur sichtbar (`visualViewport`).
-    2. Fenster (Terminal, Grafik, Swing) im Touch-Modus angedockt oder als Vollbild-Blatt; schwebende Fenster dürfen nie aus dem sichtbaren Bereich geraten.
-    3. `window.prompt`/`window.confirm` (Scanner-Ausweichweg, `JOptionPane`) durch eigene, große Dialoge ersetzen.
-    4. Einblendbares Steuerkreuz und Leertaste im Grafikfenster für Programme mit `getKeyCode()`/`KeyListener` – ohne Tastaturhülle gibt es keine Pfeiltasten.
-    5. Knopf „⌨“ im Grafikfenster, der die Bildschirmtastatur für `getKey()`/`kbhit()` öffnet.
-    6. Fingertipp und Apple Pencil kommen als Mausklick an (geht über Pointer-Events), auf echtem Gerät prüfen.
-
-34. **Speichern und Dateien auf Schul-iPads** (S–M, ★★★)
-    1. Safari löscht Website-Daten nach 7 Tagen ohne Besuch, auf geteilten iPads (Shared iPad) oft beim Abmelden. Beim Start `navigator.storage.persist()` anfragen und im Touch-Modus darauf hinweisen.
-    2. Erinnerung „Projekt als ZIP sichern“ (z. B. nach 20 Minuten Arbeit oder beim Verlassen der Seite).
-    3. ZIP-Export und -Import mit der Dateien-App prüfen (iCloud, OneDrive, Schulserver).
-    4. Knopf „Teilen“ über `navigator.share` mit der ZIP-Datei (AirDrop an die Lehrkraft, Teams, Moodle, IServ).
-    5. Mit Punkt 25: QR-Code zum Projekt-Link, damit die Klasse eine Aufgabe vom Beamer direkt aufs iPad holt.
-
-35. **Als Web-App auf dem Home-Bildschirm** (M, ★★)
-    1. Web-App-Manifest und App-Symbol: „Zum Home-Bildschirm“ ergibt eine Vollbild-App ohne Safari-Leisten (mehr Platz); deren Speicher fällt nicht unter die 7-Tage-Löschung.
-    2. Service Worker: die Werkbank läuft auch bei wackligem Schul-WLAN offline.
-    3. Kurzanleitung im README, wie die Web-App per MDM (z. B. Jamf School, Relution, Mosyle) als Web-Clip an alle Schüler-iPads verteilt wird.
-
-36. **Auf echten Geräten prüfen** (S, ★★)
-    1. Checkliste: iPad hoch/quer, Split View, mit und ohne Tastaturhülle, Apple Pencil, dunkles Design.
-    2. Automatischer Test mit dem Playwright-Geräteprofil „iPad“ (Touch, Bildschirmgröße): Tippen öffnet Menü, langes Tippen, Ziehen, Symbolleiste fügt Zeichen ein.
-
-**Vorschlag für die Reihenfolge in Stufe F:** 29 → 30.1–30.3 → 31.1–31.3 → 32.1–32.3 → 34.1–34.2 → 33.4 → Rest nach Bedarf. Die ersten vier Schritte zusammen sind etwa ein mittelgroßer Pull Request und machen die Werkbank schon gut mit dem Finger bedienbar.
+- 30.6 Trennlinie zwischen Arbeitsbereich und unterem Bereich mit dem Finger verschiebbar (optional).
+- 34.5 QR-Code zum Projekt-Link, damit die Klasse eine Aufgabe vom Beamer direkt aufs iPad holt (wartet auf Punkt 25).
+- Nur auf echten Geräten prüfbar (Checkliste im README): 30.4 Split View/Slide Over, 32.5 Lupe und Auswahlgriffe von iPadOS über der Hervorhebung, 33.6 Fingertipp und Apple Pencil als Mausklick, 34.3 ZIP mit der Dateien-App (iCloud, OneDrive, Schulserver), 36.1 Gerätecheckliste.
+- 32.4 Zeilennummern mit großer Tippfläche für Haltepunkte kommt zusammen mit dem Debugger (Punkt 3).
 
 ---
 
@@ -196,14 +144,16 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 ## Vorschlag für die Reihenfolge
 
 1. ~~Schnelle Erfolge ohne Umbau~~ (8, 9, 10, 11, 15 und 20 sind erledigt).
-2. ~~Der Umbau **1**~~ und ~~**4**~~ (erledigt), jetzt **2** (Rest: Zurücksetzen).
-3. **3 Debugger** (größter didaktischer Gewinn).
-4. ~~**5 und 6**~~ und ~~Stufe D (20 bis 24)~~ (erledigt).
-5. **7 JUnit**, danach nach Bedarf der Rest (~~12~~, ~~13~~, ~~14~~ und Stufe F erledigt).
+2. ~~Der Umbau **1**~~ und ~~**4**~~ (erledigt), jetzt **2.3** Zurücksetzen.
+3. **3 Debugger** (größter didaktischer Gewinn, danach auch 32.4).
+4. ~~**5 und 6**~~, ~~Stufe B (12 bis 14)~~, ~~Stufe C (16 bis 19)~~, ~~Stufe D (20 bis 24)~~ und ~~Stufe F (29 bis 36)~~ (erledigt).
+5. **7 JUnit**.
+6. **25 Projekt per Link teilen** (macht 34.5 und die Aufgaben-Links in Stufe G möglich), dann 26 und 27.
+7. **Stufe G** in der dort genannten Reihenfolge (43 und 37 zuerst).
 
 ## Erledigt
 
-Pull Request zu Stufe F (28.11.2026):
+Gemergt am 29.11.2026 (Pull Request #10, Stufe F):
 
 - **Punkt 29:** **Bedienmodus** – Einstellung „Bedienung: Automatisch / Maus und Tastatur / Touch (Tablet)“, Erkennung über `(pointer: coarse)`, `(hover: none)` und `maxTouchPoints` (ohne User-Agent), Attribut `data-bedienung` am Wurzelelement, Schnellumschalter ✋/🖱 in der Kopfzeile, URL-Parameter `?bedienung=touch|maus`, einmaliger Hinweis bei Fingertipps im Maus-Modus und umgekehrt. Neue Datei `touch.js`.
 - **Punkt 30:** **Tippflächen und Layout** – 44-px-Ziele für Knöpfe, Menüeinträge, Objekte und Fensterknöpfe; Hover nur bei `@media (hover: hover)`; Editor im Hochformat als Vollbild mit „← Diagramm“, im Querformat nebeneinander; `touch-action: manipulation` auf Bedienflächen, Pinch-Zoom der Seite bleibt erlaubt. Schwebende Fenster werden in den sichtbaren Bereich zurückgeholt.
@@ -213,9 +163,10 @@ Pull Request zu Stufe F (28.11.2026):
 - **Punkt 34:** **Speichern auf Schul-iPads** – `navigator.storage.persist()` beim Start, Hinweis auf die Safari-Löschung, Erinnerung „Projekt als ZIP sichern“ nach 20 Minuten Arbeit, „Projekt ▾ → Teilen …“ über `navigator.share` mit der ZIP-Datei.
 - **Punkt 35:** **Web-App** – `manifest.webmanifest`, App-Symbole in `icons/`, Service Worker `sw.js` (läuft offline, holt Updates im Hintergrund), Anleitung für Web-Clips per MDM (Jamf School, Relution, Mosyle) im README.
 - **Punkt 36:** Automatischer Test `tests/ipad.js` mit dem Playwright-Profil „iPad“ (23 Prüfungen: Modus, Tippen, langes Tippen, Ziehen, Doppeltipp, Auswahlblatt, Sonderzeichen-Leiste, Anführungszeichen, Dialoge, Steuerkreuz, Manifest, Service Worker) und Checkliste für echte Geräte im README.
-- **Noch offen:** 30.4 Split View/Slide Over und 32.5, 33.6, 34.3, 36.1 nur auf echten Geräten prüfbar (Checkliste im README); 30.6 verschiebbare Trennlinie (optional); 34.5 QR-Code zum Projekt-Link (wartet auf Punkt 25).
+- **Punkt 28** (Tablet-Bedienung) ist damit ebenfalls erledigt.
+- **Noch offen:** siehe oben unter Stufe F.
 
-Pull Request zu Stufe B (28.11.2026):
+Gemergt am 29.11.2026 (Pull Request #9, Stufe B):
 
 - **Punkt 12:** **Dokumentationsansicht** – Umschalter „Quelltext / Dokumentation“ im Editor (auch `Strg+J`, Klassenmenü „Dokumentation anzeigen“). Aus den Javadoc-Kommentaren entsteht eine Übersicht wie bei javadoc: Klassenbeschreibung mit `@author`/`@version`, Tabellen für Attribute, Konstruktoren und Methoden mit erstem Satz, Details mit `@param`, `@return`, `@throws`, `@see`, `{@code …}`. Fehlende Beschreibungen werden markiert, „Quelltext“ springt zur Zeile, wahlweise auch private Elemente. Neue Datei `doctools.js`.
 - **Punkt 13:** **Codevervollständigung** mit `Strg+Leertaste` – nach `objekt.` die Methoden und Attribute des Typs (eigene Klassen mit geerbten Methoden und Javadoc, Bibliotheksklassen wie `String`, `Math`, `ArrayList`, `HashMap`, `Scanner`, `Turtle`, `GPanel`), auch für Ketten wie `liste.get(0).` mit Generics, `new Konto().`, `this.`, `Klasse.` (nur statische) und Arrays (`length`); ohne Punkt Variablen, Methoden, Klassennamen und Schlüsselwörter. Pfeiltasten, Enter/Tab, Esc; bei Methoden mit Parametern steht der Cursor in der Klammer. Neue Datei `completion.js`.
