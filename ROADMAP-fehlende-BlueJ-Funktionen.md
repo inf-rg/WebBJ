@@ -1,6 +1,6 @@
 # Java-Werkbank: Was im Vergleich zu BlueJ noch fehlt
 
-Stand: 03.12.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F), #12 (Debugger, Punkt 3 und 32.4) und #14 (2.3 Zurücksetzen, Rest von Stufe E und F) sowie #15 (Stufe G: Grundgerüst mit verschlüsseltem Verlauf und Kurs-Code) und dem Pull Request zu markierten Minuten und Zwischenständen (40.2, 41.4) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
+Stand: 03.12.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F), #12 (Debugger, Punkt 3 und 32.4) und #14 (2.3 Zurücksetzen, Rest von Stufe E und F) sowie #15 (Stufe G: Grundgerüst mit verschlüsseltem Verlauf und Kurs-Code) und den Pull Requests zu markierten Minuten und Zwischenständen (#17: 40.2, 41.4) und zum Laden nur mit Verlauf (41.5) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
 
 **Aufwand:** S = eine kurze Sitzung · M = ein bis zwei Sitzungen · L = mehrere Sitzungen · XL = größeres Vorhaben über viele Sitzungen.
 **Nutzen:** ★★★ fast jede Unterrichtsstunde · ★★ regelmäßig · ★ gelegentlich / Oberstufe.
@@ -109,6 +109,7 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
     2. ~~Stärkste Prüfung ohne Server:~~ (erledigt, dazu Prüfung, dass jeder weitere Teil genau mit dem Endstand des vorigen beginnt) Die Prüfansicht spielt den Verlauf von der Vorlage an vollständig nach und vergleicht das Ergebnis mit den `.java`-Dateien der ZIP. Wurde Code außerhalb der Werkbank geändert (z. B. in einem anderen Editor), passt der Endstand nicht. Die Prüfansicht zeigt dann die abweichenden Stellen.
     3. Ehrliche Grenze: Da alles im Browser des Schülers läuft, kann jemand mit genug Fachwissen einen passenden Verlauf künstlich erzeugen. Eine Prüfsumme allein schützt davor nicht. Echte Fälschungssicherheit bräuchte eine Abgabe an einen Server oder eine Signatur durch die Lehrkraft, was der Grundidee „ohne Server“ widerspricht. Optional später: Prüfsumme des Endstands bei der Abgabe an die Lehrkraft übermitteln, z. B. als kurzer Code zum Abschreiben oder per Schul-Plattform. **Verankerung** wie im Texter-Konzept (Prüfdienst der Schule als PHP-Skript auf dem Schul-Webspace, signierte Zeitquittungen, Prüfung mit eingebautem öffentlichem Schlüssel, die Lehrerversion bliebe offline): nicht eigens für die Werkbank bauen, sondern erst entscheiden, wenn der Prüfdienst für Texter steht, und ihn dann mitnutzen (z. B. eingeschaltet über den Kurs-Code).
     4. ~~**Zwischenstände vergleichen** (nach dem Texter-Konzept): Gibt die Klasse zu jeder Stunde bzw. jedem Beratungstermin eine ZIP ab, muss jede spätere Fassung die frühere unverändert enthalten. Die Lehrerversion erkennt Fassungen derselben Arbeit selbst (gleicher Verlaufsbeginn), zeigt „Fassung 2 von 3“ und prüft jede gegen die vorige; dazu „Mit früherer Fassung vergleichen …“ für eine von Hand gewählte ZIP, z. B. wenn der Verlauf dazwischen gelöscht wurde.~~ (erledigt, siehe unten) **Offen:** entscheiden, ob Zwischenabgaben im Kurs verpflichtend sind.
+    5. ~~**Nur Dateien mit Verlauf laden** (nach dem Texter-Konzept, zweite Fassung; Carsten 03.12.2026: abweisen statt nur vermerken): Solange in einem Browser ein Kurs-Code gilt, weist die Schüler-App ZIP-Dateien ohne (oder mit beschädigtem) Verlauf und einzelne `.java`-Dateien ab. Sonst stünde Code, der außerhalb der Werkbank entstanden ist, unbemerkt im Ausgangszustand eines neuen Verlaufs. Aufgaben-Links mit Vorlage und ZIPs mit Verlauf funktionieren weiter. Ein Projekt-Link ohne Aufgabe (`#p=…`) wird weiter geöffnet, der Verlauf vermerkt aber „aus einem Projekt-Link geöffnet“, und die Lehrerversion weist auf den übernommenen Code hin.~~ (erledigt, siehe unten) **Offen:** entscheiden, ob auch Projekt-Links ohne Aufgabe unter dem Kurs-Code abgewiesen werden; das ginge sauber erst mit der signierten Vorlage aus 44.5.
 
 42. **Abgaben untereinander vergleichen** (M–L, ★★★)
     1. Teil der Lehrerversion (44): „Abgaben vergleichen …“ lädt mehrere ZIPs auf einmal, z. B. alle Abgaben einer Klasse.
@@ -151,6 +152,12 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 7. **Stufe G**: Grundgerüst mit Verschlüsselung gemergt (Pull Request #15), markierte Minuten (40.2) und Zwischenstände (41.4) ergänzt. Als Nächstes 42 (Abgabenvergleich) und die signierte Vorlage aus 44.5, dann der Ausbau der Prüfansicht (40.2, 40.3).
 
 ## Erledigt
+
+Nur Dateien mit Verlauf laden (41.5, 03.12.2026):
+
+- `app.js`: Bei aktivem Kurs-Code werden ZIPs ohne Verlauf bzw. mit beschädigtem Verlauf und einzelne `.java`-Dateien mit einer Meldung abgewiesen; Bilder und Klänge bleiben erlaubt, ohne Kurs-Code ändert sich nichts. Ein Projekt-Link ohne Aufgabe beginnt den Verlauf mit der Herkunft „geteilt“ (`verlauf.js`, `WHY`). Der Hinweis „Was wird gespeichert?“ nennt die Regel.
+- Lehrerversion (offline): Hinweis „Ein Teil beginnt mit Code aus einem Projekt-Link (N Zeichen)“.
+- Test: `tests/verlauf-browser.js` (Abweisen von ZIP ohne Verlauf und `.java`, Herkunft „geteilt“, Hinweis in der Lehrerversion, ohne Kurs-Code weiter erlaubt).
 
 Markierte Minuten und Zwischenstände vergleichen (40.2, 41.4; Anregung aus dem Texter-Konzept „Arbeitsstatistiken und Schreibprotokoll“, 03.12.2026):
 
