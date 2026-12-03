@@ -28,6 +28,7 @@ Eine Lernumgebung für Java, die komplett im Browser läuft. Keine Installation,
 - **Projekt per Link teilen**: „Projekt ▾ → Link zum Projekt / QR-Code …“ erzeugt einen Link, in dem das ganze Projekt steckt (gepackt hinter `#p=`, ohne Server und ohne Anmeldung). Wer ihn öffnet, bekommt eine eigene Kopie unter „Meine Projekte“; öffnet man denselben Link noch einmal, geht es mit der eigenen Fassung weiter. Der **QR-Code** (mit Vollbild für den Beamer und als SVG-Bild zum Speichern) holt eine Aufgabe direkt aufs iPad. Grenzen: Links über etwa 2000 Zeichen kürzen manche Programme; in einen QR-Code passen höchstens 2953 Zeichen, gut scanbar sind etwa 1200 (Bilder und Klänge lassen sich weglassen).
 - **Drucken und PDF**: „Projekt ▾ → Drucken / als PDF …“ (oder `Strg+P`, im Editor für die geöffnete Klasse) druckt das Klassendiagramm und den Quelltext ausgewählter Klassen mit Zeilennummern, wahlweise farbig, jede Klasse auf eigener Seite und mit Namen in der Kopfzeile. Im Druckdialog „Als PDF sichern“ wählen.
 - **Verschiebbare Trennlinie**: Die Linie zwischen Arbeitsbereich und unterer Leiste lässt sich mit Maus oder Finger ziehen (Pfeiltasten, Doppelklick oder Doppeltipp: zurück auf Standard). Die Höhe wird gemerkt.
+- **Nachvollziehbare Abgaben (Entstehungsverlauf)**: Der Kurs-Code der Lehrkraft (`index.html?kurs=…&k=…`, einmal zu Beginn einer Projektphase scannen) schaltet die Aufzeichnung für alle Projekte in diesem Browser ein; der Schlüssel bleibt gespeichert und reist in jeder ZIP mit. Alternativ ein Aufgaben-Link mit Vorlage (`?abgabe=1&a=…&k=…#p=…`) oder „Projekt ▾ → Entstehung aufzeichnen …“ (ohne Verschlüsselung). Die Werkbank speichert dann, wie der Code entsteht (Schreiben, Löschen, Einfügen mit Herkunft, Übersetzen, Methodenaufrufe), und legt den Verlauf als `werkbank-verlauf.json` in die ZIP, bei Aufgaben-Links verschlüsselt für die Lehrkraft. Die rote Anzeige „● Verlauf wird aufgezeichnet“ zeigt den eigenen Verlauf; dort lässt er sich löschen oder die Aufzeichnung beenden (die Abgabe vermerkt das). Wer die ZIP in der nächsten Stunde wieder importiert, arbeitet mit Aufzeichnung weiter; die alten Stunden bleiben in der ZIP erhalten.
 - **ZIP-Export und -Import**: „Als ZIP herunterladen“ erzeugt einen Projektordner mit den `.java`-Dateien und einer `package.bluej` (Klassenpositionen), der sich auch in BlueJ öffnen lässt. Beim Import werden ZIP-Dateien und einzelne `.java`-Dateien angenommen, auch echte BlueJ-Projektordner; die Positionen aus `package.bluej` werden übernommen.
 
 ## Unterstützte Java-Teilmenge
@@ -46,6 +47,16 @@ Klassen, Vererbung, abstrakte Klassen, Interfaces, `enum`, Arrays, Strings, `Arr
 
 - Online: https://carstenreinhardt.github.io/WebBlueJ/, oder
 - lokal: `index.html` im Browser öffnen.
+
+## Lehrerversion (Abgaben prüfen)
+
+`lehrer.html` (in der Werkbank nicht verlinkt; offline als Einzeldatei: `node tools/lehrer-einzeldatei.js`):
+
+1. **Schlüssel:** Einmal „Neues Schlüsselpaar erzeugen …“. Der private Schlüssel wird als passwortgeschützte Datei `werkbank-lehrerschluessel-XXXX-XXXX.json` gespeichert. Sie gehört aufs Dienstgerät, nicht ins Repository; ohne Datei und Passwort lassen sich die Verläufe nicht mehr öffnen.
+2. **Kurs-Code ausgeben:** Einmal zu Beginn einer Projektphase Kursnamen und Adresse der Werkbank eintragen; heraus kommt ein Link mit QR-Code (auch groß für den Beamer). Die Schüler scannen ihn einmal, danach zeichnen alle ihre Projekte auf und jede ZIP ist für dich verschlüsselt, auch nach dem Import auf einem anderen Gerät. Optional: statt der Adresse einen Projekt-Link einfügen, dann öffnet der Code zusätzlich eine Vorlage.
+3. **Abgaben prüfen:** ZIPs laden. Die Übersicht zeigt, ob ein Verlauf da ist, ob er sich entschlüsseln lässt und ob der nachgespielte Verlauf genau den abgegebenen Code ergibt; die Detailansicht zeigt Kennzahlen, die größten Einfügungen von außen und einen Zeitraffer über alle Stunden.
+
+Grenze: Die Schüler-App läuft auf dem Gerät des Schülers. Wer den öffentlichen Schlüssel aus dem Link nimmt, könnte einen erfundenen Verlauf verschlüsseln. Die Ergebnisse sind Anlass für ein Gespräch, kein Beweis. Hinweis: Wer die Werkbank schon als Web-App nutzt, muss `lehrer.html` beim ersten Mal eventuell einmal neu laden, bis der neue Service Worker aktiv ist.
 
 ## Auf Schul-iPads verteilen (MDM)
 

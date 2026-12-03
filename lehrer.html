@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Java-Werkbank · Lehrerversion</title>
+<style>
+/* Lehrerversion (Punkt 44): Schlüssel der Lehrkraft, Aufgaben-Link, Abgaben entschlüsseln und prüfen.
+   Läuft komplett im Browser; die ZIPs werden nirgends hochgeladen und beim Schließen verworfen. */
+:root {
+  --bg: #e8ece5; --card: #fffef9; --ink: #1d2823; --muted: #5d6b63; --line: #c3cdc0; --panel: #eef2ea;
+  --accent: #2c5b55; --accent-ink: #fff; --err: #b3261e; --err-soft: #f8dcd8; --ok: #2f7a3b; --ok-soft: #dcefdc; --warn: #8a5a00; --warn-soft: #fbedc9;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; --ui: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #151a18; --card: #1f2826; --ink: #e2eae4; --muted: #94a39b; --line: #34413b; --panel: #212a27;
+  --accent: #4fa397; --accent-ink: #0d1513; --err: #f08b80; --err-soft: #3f2220; --ok: #79c487; --ok-soft: #1f3524; --warn: #e8bf5a; --warn-soft: #3a2f14; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #151a18; --card: #1f2826; --ink: #e2eae4; --muted: #94a39b; --line: #34413b; --panel: #212a27;
+  --accent: #4fa397; --accent-ink: #0d1513; --err: #f08b80; --err-soft: #3f2220; --ok: #79c487; --ok-soft: #1f3524; --warn: #e8bf5a; --warn-soft: #3a2f14; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--ui); }
+header { background: var(--accent); color: var(--accent-ink); padding: 14px 20px; }
+header h1 { margin: 0; font-size: 20px; }
+header p { margin: 2px 0 0; opacity: .85; font-size: 13px; }
+main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+h2 { margin: 0 0 8px; font-size: 17px; }
+h3 { margin: 14px 0 6px; font-size: 15px; }
+p { margin: 6px 0; }
+.muted { color: var(--muted); font-size: 13px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+label { font-size: 13px; color: var(--muted); display: grid; gap: 2px; }
+input[type=text], input[type=password], input[type=url], textarea { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; min-width: 0; }
+textarea { font-family: var(--mono); font-size: 12px; width: 100%; resize: vertical; }
+.grow { flex: 1 1 260px; }
+button, .btn { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 7px 14px; cursor: pointer; min-height: 36px; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+.pill { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ok { background: var(--ok-soft); color: var(--ok); } .bad { background: var(--err-soft); color: var(--err); } .warn { background: var(--warn-soft); color: var(--warn); } .off { background: var(--panel); color: var(--muted); }
+.keybox { font-family: var(--mono); font-size: 12px; word-break: break-all; background: var(--panel); border-radius: 6px; padding: 6px 8px; }
+.drop { border: 2px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; color: var(--muted); }
+.drop.over { border-color: var(--accent); color: var(--ink); }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; cursor: pointer; white-space: nowrap; }
+tr.sel td { background: var(--panel); }
+tbody tr { cursor: pointer; }
+pre { font-family: var(--mono); font-size: 12px; background: var(--panel); border-radius: 6px; padding: 8px 10px; overflow: auto; max-height: 50vh; margin: 6px 0; white-space: pre; }
+.steps { max-height: 40vh; overflow: auto; font-size: 13px; margin: 0; padding-left: 3.2em; }
+.steps li.ext { color: var(--err); font-weight: 600; }
+.steps li.cf { color: var(--warn); }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; font-size: 14px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; }
+.checks { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 4px; }
+.qr { width: 220px; max-width: 100%; background: #fff; border-radius: 6px; }
+.qr svg { display: block; width: 100%; height: auto; }
+.qr.big { position: fixed; inset: 0; z-index: 50; width: auto; max-width: none; border-radius: 0; display: grid; place-items: center; cursor: zoom-out; }
+.qr.big svg { width: min(92vh, 92vw); }
+.note { border-left: 4px solid var(--warn); background: var(--warn-soft); padding: 8px 12px; border-radius: 6px; font-size: 13px; }
+input[type=range] { width: 100%; }
+#toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--card); padding: 8px 16px; border-radius: 8px; font-size: 14px; max-width: 90vw; opacity: 0; transition: opacity .2s; pointer-events: none; }
+#toast.show { opacity: 1; }
+#toast.err { background: var(--err); color: #fff; }
+@media print { header, #secKey, #secTask, .noprint, .drop { display: none !important; } body { background: #fff; } section { border: none; } pre { max-height: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Java-Werkbank · Lehrerversion</h1>
+  <p>Abgaben prüfen, nur in diesem Browser. Nichts wird hochgeladen oder gespeichert.</p>
+</header>
+<main>
+  <section id="secKey" aria-labelledby="hKey">
+    <h2 id="hKey">1. Schlüssel der Lehrkraft</h2>
+    <p id="keyState" class="muted">Kein Schlüssel geladen.</p>
+    <div class="row">
+      <button id="btnKeyOpen" type="button" class="primary">Schlüsseldatei öffnen …</button>
+      <button id="btnKeyNew" type="button">Neues Schlüsselpaar erzeugen …</button>
+      <input type="file" id="keyFile" accept=".json,application/json" hidden>
+    </div>
+    <form id="formUnlock" hidden>
+      <div class="row"><label class="grow">Passwort für <span id="unlockName">die Schlüsseldatei</span><input type="password" id="pwUnlock" autocomplete="current-password" required></label>
+      <button type="submit" class="primary">Entsperren</button><button type="button" data-cancel>Abbrechen</button></div>
+    </form>
+    <form id="formNew" hidden>
+      <p class="muted">Das Schlüsselpaar entsteht hier im Browser. Der <b>private Schlüssel</b> wird mit deinem Passwort verschlüsselt als Datei gespeichert. Bewahre sie auf dem Dienstgerät auf und gib sie nicht weiter. Ohne Datei und Passwort lassen sich die Verläufe nicht mehr öffnen. Der <b>öffentliche Schlüssel</b> kommt in den Aufgaben-Link.</p>
+      <div class="row">
+        <label class="grow">Bezeichnung (z. B. Name, Schuljahr)<input type="text" id="keyName" autocomplete="off"></label>
+        <label class="grow">Passwort (mindestens 8 Zeichen)<input type="password" id="pwNew1" autocomplete="new-password" minlength="8" required></label>
+        <label class="grow">Passwort wiederholen<input type="password" id="pwNew2" autocomplete="new-password" minlength="8" required></label>
+      </div>
+      <div class="row"><button type="submit" class="primary">Erzeugen und Schlüsseldatei speichern</button><button type="button" data-cancel>Abbrechen</button></div>
+    </form>
+    <div id="pubBox" hidden>
+      <p class="muted">Öffentlicher Schlüssel (darf jeder sehen, steckt im Aufgaben-Link):</p>
+      <div class="keybox" id="pubKey"></div>
+    </div>
+  </section>
+
+  <section id="secTask" aria-labelledby="hTask">
+    <h2 id="hTask">2. Kurs-Code ausgeben</h2>
+    <p class="muted">Einmal zu Beginn einer Projektphase: Die Schülerinnen und Schüler scannen den QR-Code (oder öffnen den Link) <b>einmal</b>. Danach bleibt dein Schlüssel in ihrer Werkbank. Alle ihre Projekte zeichnen auf, und der Verlauf in jeder ZIP, die sie speichern, ist nur mit deiner Schlüsseldatei lesbar. Der Schlüssel reist in der ZIP mit: Wer sie in der nächsten Stunde oder auf einem anderen Gerät wieder importiert, arbeitet verschlüsselt weiter, ohne den Code erneut zu scannen.</p>
+    <div class="row">
+      <label class="grow">Kurs bzw. Projektphase<input type="text" id="taskName" autocomplete="off" placeholder="z. B. EF Informatik – Projekt Bank"></label>
+    </div>
+    <div class="row">
+      <label class="grow">Adresse der Werkbank<input type="url" id="taskLink" autocomplete="off" placeholder="https://…/index.html"></label>
+    </div>
+    <p class="muted">Optional für eine einzelne Aufgabe mit Vorlage: statt der Adresse den Link aus „Projekt ▾ → Link zum Projekt“ einfügen. Dann öffnet der Code zusätzlich die Vorlage als neues Projekt.</p>
+    <div class="row"><button id="btnTask" type="button" class="primary" disabled>Kurs-Code erzeugen</button><span class="muted" id="taskHint">Zuerst den Schlüssel laden.</span></div>
+    <div id="taskOut" hidden>
+      <textarea id="taskUrl" rows="3" readonly></textarea>
+      <div class="row"><button id="btnCopy" type="button">Link kopieren</button><button id="btnBig" type="button">QR-Code groß (Beamer)</button><span class="muted" id="taskLen"></span></div>
+      <div class="qr" id="taskQr"></div>
+    </div>
+  </section>
+
+  <section id="secCheck" aria-labelledby="hCheck">
+    <h2 id="hCheck">3. Abgaben prüfen</h2>
+    <div class="drop" id="drop">Abgabe-ZIPs hierher ziehen oder <button type="button" id="btnZip">ZIP-Dateien auswählen …</button><input type="file" id="zipFiles" accept=".zip,application/zip" multiple hidden></div>
+    <p class="note">Die Werkzeuge liefern <b>Hinweise für ein Gespräch, keine Beweise</b>. Wer Code von einem zweiten Bildschirm abtippt, erzeugt einen unauffälligen Verlauf, und wer viel einfügt, kann gute Gründe haben. Auch die Verschlüsselung ist kein Fälschungsschutz: Der öffentliche Schlüssel steckt im Kurs-Code, also könnte jemand mit Fachwissen einen erfundenen Verlauf verschlüsseln. Am aussagekräftigsten ist, ob der nachgespielte Verlauf genau den abgegebenen Code ergibt.</p>
+    <div class="tablewrap"><table id="tbl" hidden>
+      <thead><tr><th data-s="name">Abgabe</th><th data-s="verlauf">Verlauf</th><th data-s="end">Endstand</th><th data-s="zeit">Aktive Zeit</th><th data-s="sitz">Sitzungen</th><th data-s="ext">Von außen eingefügt</th><th data-s="comp">Übersetzt (ok/Fehler)</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div id="detail" hidden></div>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+<script src="lib/jszip.min.js"></script>
+<script src="qr.js"></script>
+<script src="verlauf.js"></script>
+<script>
+(function () {
+'use strict';
+const V = window.WBVerlauf;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let KEY = null;          // { pub, kid, name, privateKey } – nur im Speicher dieser Seite
+const SUBS = [];         // geladene Abgaben
+let sel = -1, sortBy = 'name', sortDir = 1;
+let tt;
+function toast(msg, err) { const t = $('toast'); t.textContent = msg; t.className = 'show' + (err ? ' err' : ''); clearTimeout(tt); tt = setTimeout(() => { t.className = ''; }, err ? 6000 : 3500); }
+function download(name, text) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const fmtTime = (ms) => ms ? new Date(ms).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'medium' }) : '–';
+const fmtDur = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+const pct = (x) => Math.round(x * 100) + ' %';
+
+// ------------------------------------------------------------ 1. Schlüssel
+function showKey() {
+  $('keyState').innerHTML = KEY ? `<span class="pill ok">Geladen</span> Schlüssel <b>${esc(KEY.kid)}</b>${KEY.name ? ' · ' + esc(KEY.name) : ''}. Er bleibt nur, solange diese Seite offen ist.` : 'Kein Schlüssel geladen.';
+  $('pubBox').hidden = !KEY; if (KEY) $('pubKey').textContent = KEY.pub;
+  $('btnTask').disabled = !KEY; $('taskHint').textContent = KEY ? '' : 'Zuerst den Schlüssel laden.';
+  if (SUBS.length) Promise.all(SUBS.map(reopen)).then(render);
+}
+let keyText = null;
+$('btnKeyOpen').addEventListener('click', () => $('keyFile').click());
+$('keyFile').addEventListener('change', async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  keyText = await f.text();
+  try { const o = JSON.parse(keyText); if (o.format !== V.KEYFORMAT) throw 0; $('unlockName').textContent = `„${f.name}“ (${o.kid || ''})`; }
+  catch (e) { toast('Das ist keine Schlüsseldatei der Java-Werkbank.', true); return; }
+  $('formNew').hidden = true; $('formUnlock').hidden = false; $('pwUnlock').value = ''; $('pwUnlock').focus();
+});
+$('formUnlock').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  try { KEY = await V.unlockKeyFile(keyText, $('pwUnlock').value); $('formUnlock').hidden = true; $('pwUnlock').value = ''; keyText = null; showKey(); toast(`Schlüssel ${KEY.kid} geladen.`); }
+  catch (e) { toast(e.message, true); }
+});
+$('btnKeyNew').addEventListener('click', () => { $('formUnlock').hidden = true; $('formNew').hidden = false; $('keyName').focus(); });
+$('formNew').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const p1 = $('pwNew1').value, p2 = $('pwNew2').value;
+  if (p1 !== p2) { toast('Die beiden Passwörter stimmen nicht überein.', true); return; }
+  try {
+    const kp = await V.generateKeyPair();
+    const file = await V.protectPrivateKey(kp, p1, { name: $('keyName').value.trim() });
+    download(`werkbank-lehrerschluessel-${kp.kid}.json`, JSON.stringify(file, null, 1));
+    KEY = { pub: kp.pub, kid: kp.kid, name: file.name, privateKey: kp.privateKey };
+    $('formNew').hidden = true; $('pwNew1').value = $('pwNew2').value = '';
+    showKey(); toast(`Schlüssel ${kp.kid} erzeugt. Die Datei wird heruntergeladen – sicher aufbewahren!`);
+  } catch (e) { toast(e.message, true); }
+});
+for (const b of document.querySelectorAll('[data-cancel]')) b.addEventListener('click', () => { b.closest('form').hidden = true; });
+
+// ------------------------------------------------------------ 2. Aufgaben-Link
+function defaultBase() { return /^https?:$/.test(location.protocol) ? new URL('index.html', location.href).href : ''; }
+$('btnTask').addEventListener('click', () => {
+  if (!KEY) return;
+  const raw = $('taskLink').value.trim() || defaultBase();
+  let u; try { u = new URL(raw); } catch (e) { toast('Bitte den Projekt-Link aus der Werkbank (oder ihre Adresse) einfügen.', true); return; }
+  if (!/^https?:$/.test(u.protocol)) { toast('Der Link muss mit https:// beginnen, damit er auf den iPads funktioniert.', true); return; }
+  for (const n of ['abgabe', 'a', 'k', 'kurs', 'bedienung']) u.searchParams.delete(n);
+  const name = $('taskName').value.trim();
+  const task = /(?:^#|&)p=/.test(u.hash);
+  if (task) { u.searchParams.set('abgabe', '1'); if (name) u.searchParams.set('a', name); }
+  else { u.hash = ''; u.searchParams.set('kurs', name); }
+  u.searchParams.set('k', KEY.pub);
+  const link = u.href;
+  $('taskOut').hidden = false; $('taskUrl').value = link;
+  const q = window.WBQR.encode(link, { ecl: 'M' }) || window.WBQR.encode(link, { ecl: 'L' });
+  $('taskQr').innerHTML = q ? window.WBQR.svg(q, { title: task ? 'QR-Code zur Aufgabe' : 'Kurs-Code' }) : '';
+  $('taskLen').textContent = `${link.length} Zeichen` + (q ? (link.length > 1200 ? ' – der QR-Code ist sehr dicht, lieber den Link verschicken.' : '') : ' – zu lang für einen QR-Code, bitte den Link verschicken.') + (task ? ' Aufgabe mit Vorlage; der Schlüssel gilt danach auch für alle weiteren Projekte.' : ' Kurs-Code ohne Vorlage: Die Schüler arbeiten in ihren Projekten weiter.');
+});
+$('btnBig').addEventListener('click', () => $('taskQr').classList.add('big'));
+$('taskQr').addEventListener('click', () => $('taskQr').classList.remove('big'));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('taskQr').classList.remove('big'); });
+$('btnCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('taskUrl').value); toast('Link kopiert.'); } catch (e) { $('taskUrl').select(); document.execCommand('copy'); toast('Link kopiert.'); } });
+
+// ------------------------------------------------------------ 3. Abgaben
+$('btnZip').addEventListener('click', () => $('zipFiles').click());
+$('zipFiles').addEventListener('change', (ev) => { const fs = [...ev.target.files]; ev.target.value = ''; addFiles(fs); });
+const drop = $('drop');
+drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('over'); addFiles([...ev.dataTransfer.files].filter((f) => /\.zip$/i.test(f.name))); });
+
+async function addFiles(files) {
+  for (const f of files) {
+    const s = { file: f, name: f.name.replace(/\.zip$/i, '') };
+    try { await readZip(s); } catch (e) { s.error = e.message; }
+    await reopen(s);
+    const i = SUBS.findIndex((x) => x.file.name === f.name && x.file.size === f.size);
+    if (i >= 0) SUBS[i] = s; else SUBS.push(s);
+  }
+  render();
+}
+async function readZip(s) {
+  let zip; try { zip = await window.JSZip.loadAsync(s.file); } catch (e) { throw new Error('keine gültige ZIP-Datei'); }
+  const entries = Object.values(zip.files).filter((f) => !f.dir && !/(^|\/)__MACOSX\//.test(f.name));
+  const dirOf = (n) => n.includes('/') ? n.slice(0, n.lastIndexOf('/') + 1) : '';
+  const vf = entries.filter((f) => f.name.split('/').pop() === V.FILE).sort((a, b) => a.name.length - b.name.length)[0];
+  const bj = entries.filter((f) => /(^|\/)package\.bluej$/i.test(f.name)).sort((a, b) => a.name.length - b.name.length)[0];
+  const root = vf ? dirOf(vf.name) : bj ? dirOf(bj.name) : '';
+  s.java = {};
+  for (const j of entries.filter((f) => /\.java$/i.test(f.name) && f.name.startsWith(root))) {
+    const rel = j.name.slice(root.length), parts = rel.split('/'); const name = parts.pop().replace(/\.java$/i, '');
+    s.java[(parts.length ? parts.join('.') + '.' : '') + name] = (await j.async('string')).replace(/^﻿/, '');
+  }
+  if (root) s.name = root.replace(/\/$/, '').split('/').pop() || s.name;
+  s.vtext = vf ? await vf.async('string') : null;
+}
+// Verlauf öffnen und alle Prüfungen ausrechnen
+async function reopen(s) {
+  s.needsKey = false; s.checks = []; s.parts = null; s.stats = null; s.vfile = null;
+  if (s.error) return;
+  if (!s.vtext) { s.status = 'fehlt'; return; }
+  try { s.vfile = V.parseFile(s.vtext); } catch (e) { s.status = 'kaputt'; s.error = e.message; return; }
+  const f = s.vfile;
+  s.parts = await V.openFile(f, KEY);
+  s.needsKey = s.parts.some((p) => !p.seg && p.enc && !KEY);
+  const open = s.parts.filter((p) => p.seg);
+  const C = s.checks;
+  if (s.needsKey) C.push(['warn', 'Schlüssel laden, um den Verlauf zu öffnen.']);
+  if (f.kid && KEY && f.kid !== KEY.kid) C.push(['bad', `Die Aufgabe gehört zu einem anderen Schlüssel (${f.kid}).`]);
+  if (s.parts.some((p) => !p.seg && p.enc && KEY)) C.push(['bad', 'Mindestens ein Teil lässt sich nicht entschlüsseln: ' + s.parts.filter((p) => !p.seg && p.enc).map((p) => p.fehler).join('; ')]);
+  if (s.parts.some((p) => p.seg && !p.enc)) C.push([f.schluessel ? 'bad' : 'warn', f.schluessel ? 'Ein Teil liegt unverschlüsselt vor, obwohl die Aufgabe einen Schlüssel hat.' : 'Ohne Schlüssel aufgezeichnet: Der Verlauf liegt unverschlüsselt in der ZIP und könnte bearbeitet worden sein.']);
+  if (open.length && open.length === s.parts.length && s.parts.every((p) => p.enc)) C.push(['ok', `Alle ${s.parts.length} Teil(e) mit deinem Schlüssel entschlüsselt und unverändert (AES-GCM).`]);
+  // Teile lückenlos: Anfang eines Teils = Ende des vorigen
+  for (let i = 1; i < s.parts.length; i++) {
+    const a = s.parts[i - 1].seg, b = s.parts[i].seg; if (!a || !b) continue;
+    const d = V.compareFiles(V.asFiles(V.replay(a).classes), V.asFiles(b.base.map((c) => c)));
+    if (d.length) C.push(['bad', `Zwischen Teil ${i} und ${i + 1} wurde außerhalb der Werkbank geändert: ${d.map((x) => x.name + ' (' + x.art + ')').join(', ')}.`]);
+  }
+  // Kette: jeder Teil nennt die Prüfsumme des vorigen
+  if (s.parts[0] && s.parts[0].seg && s.parts[0].seg.vor) C.push(['bad', 'Ein früherer Teil fehlt: Der erste Teil in der ZIP hat einen Vorgänger, der nicht mehr dabei ist.']);
+  for (let i = 1; i < s.parts.length; i++) {
+    const b = s.parts[i].seg; if (!b) continue;
+    if (b.vor !== await V.partHash(f.teile[i - 1])) C.push(['bad', `Teil ${i + 1} passt nicht zum vorigen Teil: Ein früherer Teil fehlt, wurde ausgetauscht oder umgestellt.`]);
+  }
+  if (s.parts.length > 1 && s.parts.every((p) => p.seg) && !C.some((c) => c[0] === 'bad')) C.push(['ok', `${s.parts.length} Teile (Stunden bzw. Geräte) lückenlos aneinandergehängt.`]);
+  let bad = 0; for (const p of open) bad += V.replay(p.seg).bad.length;
+  if (bad) C.push(['bad', `${bad} Schritt(e) passen beim Nachspielen nicht zum vorherigen Stand.`]);
+  const last = s.parts[s.parts.length - 1];
+  if (last && last.seg) {
+    s.diff = V.compareFiles(V.asFiles(V.replay(last.seg).classes), s.java);
+    s.endOk = !s.diff.length;
+    C.push(s.endOk ? ['ok', 'Der nachgespielte Verlauf ergibt genau die .java-Dateien der ZIP.'] : ['bad', 'Der Endstand passt nicht zu den .java-Dateien: ' + s.diff.map((x) => `${x.name} (${({ fehlt: 'fehlt in der ZIP', neu: 'nicht im Verlauf', anders: 'anderer Inhalt' })[x.art]})`).join(', ') + '.']);
+  } else s.endOk = null;
+  if (open.length) {
+    s.stats = V.analyse(open.map((p) => p.seg));
+    if (s.stats.geloeschtMarke) C.push(['warn', 'Der Verlauf wurde von der Schülerin bzw. dem Schüler gelöscht.']);
+    if (s.stats.aus) C.push(['warn', 'Die Aufzeichnung wurde zwischendurch beendet.']);
+    if (f.aufgezeichnet === false) C.push(['warn', 'Bei der Abgabe war die Aufzeichnung ausgeschaltet.']);
+    const first = open[0].seg;
+    if (s.parts[0].seg === first && f.aufgabe && first.why !== 'link') C.push(['warn', `Der erste Teil beginnt nicht mit der Vorlage aus dem Aufgaben-Link (${V.WHY[first.why] || first.why}).`]);
+  }
+  s.status = s.needsKey ? 'schluessel' : !open.length ? 'zu' : C.some((c) => c[0] === 'bad') ? 'auffaellig' : 'ok';
+}
+const STATUS = { fehlt: ['bad', 'kein Verlauf'], kaputt: ['bad', 'beschädigt'], schluessel: ['warn', 'Schlüssel fehlt'], zu: ['bad', 'nicht lesbar'], auffaellig: ['bad', 'auffällig'], ok: ['ok', 'vorhanden'] };
+function sortKey(s) {
+  const st = s.stats;
+  switch (sortBy) {
+    case 'verlauf': return s.status || '';
+    case 'end': return s.endOk === true ? 2 : s.endOk === false ? 0 : 1;
+    case 'zeit': return st ? st.aktivMs : -1;
+    case 'sitz': return st ? st.sitzungen : -1;
+    case 'ext': return st ? st.anteilExtern : -1;
+    case 'comp': return st ? st.uebersetzt.fehler : -1;
+    default: return s.name.toLowerCase();
+  }
+}
+for (const th of document.querySelectorAll('#tbl th')) th.addEventListener('click', () => { if (sortBy === th.dataset.s) sortDir = -sortDir; else { sortBy = th.dataset.s; sortDir = 1; } render(); });
+function render() {
+  const tb = $('tbl').querySelector('tbody'); tb.innerHTML = '';
+  $('tbl').hidden = !SUBS.length;
+  const order = SUBS.map((s, i) => i).sort((a, b) => { const x = sortKey(SUBS[a]), y = sortKey(SUBS[b]); return (x < y ? -1 : x > y ? 1 : 0) * sortDir; });
+  for (const i of order) {
+    const s = SUBS[i], st = s.stats, [cls, label] = s.error && !s.status ? ['bad', 'Fehler'] : STATUS[s.status] || ['off', '?'];
+    const tr = document.createElement('tr'); if (i === sel) tr.className = 'sel';
+    tr.innerHTML = `<td><b>${esc(s.name)}</b><br><span class="muted">${esc(s.file.name)}</span></td><td><span class="pill ${cls}">${label}</span></td>
+      <td>${s.endOk === true ? '<span class="pill ok">passt</span>' : s.endOk === false ? '<span class="pill bad">passt nicht</span>' : '–'}</td>
+      <td>${st ? fmtDur(st.aktivMs) : '–'}</td><td>${st ? st.sitzungen : '–'}</td>
+      <td>${st ? `${st.einfuegen.extern} Zeichen (${pct(st.anteilExtern)})` : '–'}</td><td>${st ? `${st.uebersetzt.ok} / ${st.uebersetzt.fehler}` : '–'}</td>`;
+    tr.addEventListener('click', () => { sel = i; render(); showDetail(s); });
+    tb.appendChild(tr);
+  }
+  if (sel >= 0 && SUBS[sel]) showDetail(SUBS[sel]);
+}
+function showDetail(s) {
+  const d = $('detail'); d.hidden = false;
+  const f = s.vfile, st = s.stats;
+  let h = `<h3>${esc(s.name)}</h3>`;
+  if (s.error && !f) h += `<p><span class="pill bad">Fehler</span> ${esc(s.error)}</p>`;
+  if (!s.vtext && !s.error) h += '<p><span class="pill bad">kein Verlauf</span> Die ZIP enthält keine Datei werkbank-verlauf.json. Entweder war die Aufzeichnung nicht eingeschaltet, oder die ZIP wurde nicht mit der Werkbank erstellt bzw. die Datei entfernt.</p>';
+  if (f) h += `<dl class="kv">${f.kurs ? `<dt>Kurs</dt><dd>${esc(f.kurs)}</dd>` : ''}<dt>Aufgabe</dt><dd>${esc(f.aufgabe || '–')}</dd><dt>Projekt</dt><dd>${esc(f.projekt || '')}</dd><dt>ZIP erstellt</dt><dd>${esc(fmtTime(Date.parse(f.erstellt)))}</dd><dt>Schlüssel</dt><dd>${esc(f.kid || 'ohne')}</dd><dt>Teile</dt><dd>${s.parts.length}</dd></dl>`;
+  if (s.checks && s.checks.length) h += '<ul class="checks">' + s.checks.map(([c, t]) => `<li><span class="pill ${c}">${c === 'ok' ? '✓' : c === 'bad' ? '!' : '?'}</span> ${esc(t)}</li>`).join('') + '</ul>';
+  if (st) {
+    h += `<h3>Zusammenfassung</h3><dl class="kv"><dt>Zeitraum</dt><dd>${esc(fmtTime(st.beginn))} bis ${esc(fmtTime(st.ende))}</dd><dt>Aktive Zeit</dt><dd>${fmtDur(st.aktivMs)} (Pausen über 2 min: ${st.pausen})</dd><dt>Sitzungen</dt><dd>${st.sitzungen}</dd>
+      <dt>Geschrieben / gelöscht</dt><dd>${st.geschrieben} / ${st.geloescht} Zeichen</dd><dt>Eingefügt</dt><dd>${st.einfuegen.anzahl}× · von außen ${st.einfuegen.extern}, aus dem Projekt ${st.einfuegen.intern}, aus der Vorlage ${st.einfuegen.vorlage} Zeichen</dd>
+      <dt>Anteil von außen</dt><dd>${pct(st.anteilExtern)} des Endstands (${st.endZeichen} Zeichen)${st.externAmEnde ? ` · davon ${st.externAmEnde} Zeichen in den letzten 10 Minuten` : ''}</dd>
+      <dt>Übersetzt</dt><dd>${st.uebersetzt.ok} ohne, ${st.uebersetzt.fehler} mit Fehlern</dd><dt>Methodenaufrufe</dt><dd>${st.laeufe}</dd>${st.importe ? `<dt>Importe</dt><dd>${st.importe}</dd>` : ''}</dl>`;
+    const pastes = [];
+    for (const p of s.parts) if (p.seg) for (const e of p.seg.ev) if (e.k === 'paste' && e.o === 'extern') pastes.push({ e, t: p.seg.start + e.t });
+    pastes.sort((a, b) => b.e.n - a.e.n);
+    if (pastes.length) h += `<h3>Größte Einfügungen von außen</h3>` + pastes.slice(0, 5).map(({ e, t }) => `<p class="muted">${esc(fmtTime(t))} · ${e.n} Zeichen, ${e.z} Zeile(n)</p><pre>${esc(e.x || '')}</pre>`).join('');
+    h += `<h3>Zwischenstände</h3><div class="noprint"><input type="range" id="tl" min="0" value="0" aria-label="Zeitleiste"><div class="row"><button type="button" id="tlPlay">▶ Abspielen</button><select id="tlCls" aria-label="Klasse"></select><span class="muted" id="tlInfo"></span></div><pre id="tlCode"></pre></div>`;
+    h += `<details><summary>Alle Schritte</summary><ol class="steps" id="stepList"></ol></details>`;
+  }
+  h += '<p class="note">Auffälligkeiten sind ein Anlass für ein Gespräch, keine Grundlage für eine Note.</p><div class="row noprint"><button type="button" id="btnPrint">Zusammenfassung drucken / als PDF</button></div>';
+  d.innerHTML = h;
+  $('btnPrint').addEventListener('click', () => window.print());
+  if (st) timeline(s);
+}
+// Zeitleiste über alle geöffneten Teile: Schritt n zeigt den Stand danach
+function timeline(s) {
+  const flat = [];
+  s.parts.forEach((p, pi) => { if (!p.seg) return; flat.push({ pi, n: 0, seg: p.seg, e: null }); p.seg.ev.forEach((e, n) => flat.push({ pi, n: n + 1, seg: p.seg, e })); });
+  const names = new Map(); for (const f of flat) { for (const c of f.seg.base) names.set(c.id, c.name); if (f.e && (f.e.k === 'neu' || f.e.k === 'nm')) names.set(f.e.c, f.e.n); }
+  const nameOf = (id) => names.get(id) || 'Klasse';
+  const list = $('stepList');
+  list.innerHTML = flat.map((f) => { const t = fmtTime(f.seg.start + (f.e ? f.e.t : 0)); const txt = f.e ? V.describe(f.e, nameOf) : `Beginn von Teil ${f.pi + 1}: ${V.WHY[f.seg.why] || f.seg.why}`; const cls = f.e && f.e.k === 'paste' && f.e.o === 'extern' ? 'ext' : f.e && f.e.k === 'comp' && !f.e.ok ? 'cf' : ''; return `<li class="${cls}">${esc(t)} · ${esc(txt)}</li>`; }).join('');
+  const tl = $('tl'), sel_ = $('tlCls'), code = $('tlCode'), info = $('tlInfo');
+  tl.max = String(flat.length - 1); tl.value = tl.max;
+  let curCls = null, timer = null;
+  function show() {
+    const f = flat[+tl.value];
+    const st = V.replay(f.seg, f.n).classes;
+    const cl = [...st.values()].sort((a, b) => a.name.localeCompare(b.name));
+    const focus = f.e && f.e.c && st.has(f.e.c) ? f.e.c : curCls && st.has(curCls) ? curCls : cl[0] && cl[0].id;
+    if (timer && focus) curCls = focus;
+    sel_.innerHTML = cl.map((c) => `<option value="${esc(c.id)}"${c.id === (curCls && st.has(curCls) ? curCls : focus) ? ' selected' : ''}>${esc((c.pkg ? c.pkg + '.' : '') + c.name)}</option>`).join('');
+    const c = st.get(sel_.value);
+    code.textContent = c ? c.code : '(keine Klasse)';
+    info.textContent = `Schritt ${tl.value} von ${tl.max} · ${fmtTime(f.seg.start + (f.e ? f.e.t : 0))} · ${f.e ? V.describe(f.e, nameOf) : 'Ausgangszustand von Teil ' + (f.pi + 1)}`;
+  }
+  tl.addEventListener('input', show);
+  sel_.addEventListener('change', () => { curCls = sel_.value; show(); });
+  $('tlPlay').addEventListener('click', () => {
+    if (timer) { clearInterval(timer); timer = null; $('tlPlay').textContent = '▶ Abspielen'; return; }
+    if (+tl.value >= +tl.max) tl.value = '0';
+    $('tlPlay').textContent = '⏸ Anhalten';
+    timer = setInterval(() => { if (+tl.value >= +tl.max || !tl.isConnected) { clearInterval(timer); timer = null; if (tl.isConnected) $('tlPlay').textContent = '▶ Abspielen'; return; } tl.value = String(+tl.value + 1); show(); }, 120);
+  });
+  show();
+}
+window.addEventListener('beforeunload', () => { KEY = null; SUBS.length = 0; });
+showKey();
+})();
+</script>
+</body>
+</html>

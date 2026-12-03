@@ -48,7 +48,12 @@ S.padEnv = new Env(S.benchEnv);
 let uid = 1; const newId = () => 'c' + Date.now().toString(36) + (uid++);
 
 const LIB = 'javawerkbank.library.v1';
-function projectData() { return { id: S.project.id, name: S.project.name, savedAt: Date.now(), classes: S.project.classes.map(c => ({ id: c.id, name: c.name, pkg: c.pkg || '', code: c.code, x: c.x, y: c.y, ...(c.bp && c.bp.length ? { bp: [...c.bp] } : {}) })), pkgs: { ...(S.project.pkgs || {}) }, files: (S.project.files || []).map(f => ({ ...f })), notes: (S.project.notes || []).map(n => ({ ...n })), readme: S.project.readme || '', readmePos: S.project.readmePos ? { ...S.project.readmePos } : null, ...(S.project.src ? { src: S.project.src } : {}) }; }
+// ---- Entstehungsverlauf (Stufe G, verlauf.js): zeichnet Änderungen auf, wenn das Projekt es verlangt
+const safeStore = { getItem: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => { try { localStorage.removeItem(k); } catch (e) { } } };
+const REC = WBVerlauf.createRecorder({ storage: safeStore,
+  classes: () => S.project.classes.map(c => ({ id: c.id, name: c.name, pkg: c.pkg || '', code: c.id === S.editing && edText ? edText.value : c.code })),
+  onWarn: (m) => toast(m, true) });
+function projectData() { return { id: S.project.id, name: S.project.name, savedAt: Date.now(), classes: S.project.classes.map(c => ({ id: c.id, name: c.name, pkg: c.pkg || '', code: c.code, x: c.x, y: c.y, ...(c.bp && c.bp.length ? { bp: [...c.bp] } : {}) })), pkgs: { ...(S.project.pkgs || {}) }, files: (S.project.files || []).map(f => ({ ...f })), notes: (S.project.notes || []).map(n => ({ ...n })), readme: S.project.readme || '', readmePos: S.project.readmePos ? { ...S.project.readmePos } : null, ...(S.project.src ? { src: S.project.src } : {}), ...(S.project.rec ? { rec: { ...S.project.rec } } : {}) }; }
 function readLib() { try { const l = JSON.parse(localStorage.getItem(LIB) || 'null'); if (l && l.projects) return l; } catch (e) { } return { projects: {} }; }
 function writeLib(l) { try { localStorage.setItem(LIB, JSON.stringify(l)); return true; } catch (e) { return false; } }
 let quotaWarned = false;
@@ -59,6 +64,7 @@ function save() {
   const ok = writeLib(l);
   if (!ok && !quotaWarned) { quotaWarned = true; toast('Der Browser-Speicher ist voll – das Projekt konnte nicht gespeichert werden. Lösche große Bilder/Klänge oder alte Projekte und sichere als ZIP.', true); }
   if (ok) quotaWarned = false;
+  REC.sync();
   return ok;
 }
 function loadSaved() {
@@ -758,6 +764,7 @@ function callDialog({ kind, cls, obj, entry }) {
     const callText = (kind === 'method' ? obj.name + '.' : kind === 'static' ? cls + '.' : 'new ' + cls) + (kind === 'ctor' ? '' : m.name) + '(' + inputs.map(x => x.value.trim()).join(', ') + ')';
     if (SET.termClear) consoleEl.innerHTML = '';
     if (SET.termLog) writeConsole(callText + (kind === 'method' || kind === 'static' ? ';' : '') + '\n', 'call');
+    REC.note({ k: 'lauf', x: callText.slice(0, 200) });
     runProgram(() => rt.callMethodG(kind === 'method' ? obj.value : null, m, args)).then((r) => {
       if (!r) return;
       flushOutput();
@@ -1147,6 +1154,7 @@ function compileAll(opts = {}) {
     if (c && WBTouch.hasSmart((c.code.split('\n')[first.line - 1] || ''))) first.message += ' – Tipp: In der Zeile stehen typografische Anführungszeichen oder Striche (z. B. „ “ oder —), wie sie die iPad-Tastatur einsetzt. Java braucht " und \' sowie -- . Abschalten: Einstellungen › Allgemein › Tastatur › „Intelligente Interpunktion“.';
     if (!opts.silent && c) { openEditor(c.id); markErrorLine(first.line, first.message); }
     if (!opts.silent) toast(`Übersetzen fehlgeschlagen${c ? ' in ' + c.name : ''}: Zeile ${first.line}`, true);
+    if (!opts.silent) REC.note({ k: 'comp', ok: false, f: `${c ? c.name + ', ' : ''}Zeile ${first.line}: ${String(first.message).slice(0, 160)}`, ...(c ? { c: c.id } : {}) });
     return false;
   }
   S.compiledOnce = true;
@@ -1155,6 +1163,7 @@ function compileAll(opts = {}) {
   renderDiagram();
   if (S.editing) { setStatus('Übersetzt – keine Fehler.', 'ok'); if (edMode === 'doc') renderDoc(); }
   if (!opts.silent) toast(hadBench ? 'Übersetzt. Die Objektleiste wurde geleert.' : 'Übersetzt – keine Fehler.');
+  if (!opts.silent) REC.note({ k: 'comp', ok: true });
   return true;
 }
 function markDirty(id) {
@@ -1305,6 +1314,7 @@ function openEditor(id, opts = {}) {
   syncEditor();
   const c = classById(id); if (!c) return;
   if ((c.pkg || '') !== S.curPkg) { S.curPkg = c.pkg || ''; renderDiagram(); }
+  if (S.editing !== id) REC.note({ k: 'open', c: id });
   S.editing = id; errLine = 0;
   $('editorPane').hidden = false;
   $('edTitle').innerHTML = `${esc(c.name)}<small>${c.pkg ? 'Paket ' + esc(c.pkg) + ' · ' : ''}Quelltext</small>`;
@@ -1397,9 +1407,14 @@ edText.addEventListener('input', () => {
   if (cmpl.open) setTimeout(updateCompletion, 0);
   renderEditor();
   const c = classById(S.editing); if (c) { markDirty(c.id); setStatus('Geändert – noch nicht übersetzt.'); }
+  REC.touch();
   clearTimeout(edTimer); edTimer = setTimeout(() => { const before = c && c.name; syncEditor(); if (c && (before !== c.name)) renderDiagram(); else renderArrows(); }, 400);
 });
 edText.addEventListener('scroll', () => { syncScroll(); if (cmpl.open) placeCompletion(); });
+// Einfügen und Kopieren für den Verlauf (38): Fingerabdruck beim Kopieren, Herkunft beim Einfügen
+edText.addEventListener('paste', (ev) => { const t = ev.clipboardData && ev.clipboardData.getData('text/plain'); if (t && S.editing) REC.pasted(S.editing, t, 'paste'); });
+edText.addEventListener('drop', (ev) => { const t = ev.dataTransfer && ev.dataTransfer.getData('text/plain'); if (t && S.editing) REC.pasted(S.editing, t, 'drop'); });
+for (const k of ['copy', 'cut']) edText.addEventListener(k, () => { const t = edText.value.slice(edText.selectionStart, edText.selectionEnd); if (t) REC.copied(t); });
 edText.addEventListener('blur', () => setTimeout(() => { if (cmpl.open && document.activeElement !== edText) closeCompletion(); }, 120));
 edText.addEventListener('mousedown', () => closeCompletion());
 for (const ev of ['keyup', 'mouseup', 'focus', 'blur']) edText.addEventListener(ev, () => renderDeco());
@@ -1750,7 +1765,9 @@ function removeClass(id) {
 
 // ------------------------------------------------------------ Projekte
 function loadProject(p, { benchFrom } = {}) {
-  S.project = { id: p.id || ('p' + newId()), name: p.name, classes: p.classes.map(c => ({ id: c.id || newId(), name: c.name, pkg: c.pkg ?? (quickInfo(c.code).pkg || ''), code: c.code, x: c.x ?? 40, y: c.y ?? 40, ...(Array.isArray(c.bp) && c.bp.length ? { bp: c.bp.filter(n => n > 0) } : {}) })), pkgs: { ...(p.pkgs || {}) }, files: (p.files || []).map(f => ({ ...f })), notes: (p.notes || []).map(n => ({ id: n.id || newId(), pkg: n.pkg || '', x: n.x ?? 40, y: n.y ?? 40, w: n.w || 180, text: n.text || '' })), readme: p.readme || '', readmePos: p.readmePos || null, ...(p.src ? { src: p.src } : {}) };
+  S.project = { id: p.id || ('p' + newId()), name: p.name, classes: p.classes.map(c => ({ id: c.id || newId(), name: c.name, pkg: c.pkg ?? (quickInfo(c.code).pkg || ''), code: c.code, x: c.x ?? 40, y: c.y ?? 40, ...(Array.isArray(c.bp) && c.bp.length ? { bp: c.bp.filter(n => n > 0) } : {}) })), pkgs: { ...(p.pkgs || {}) }, files: (p.files || []).map(f => ({ ...f })), notes: (p.notes || []).map(n => ({ id: n.id || newId(), pkg: n.pkg || '', x: n.x ?? 40, y: n.y ?? 40, w: n.w || 180, text: n.text || '' })), readme: p.readme || '', readmePos: p.readmePos || null, ...(p.src ? { src: p.src } : {}), ...(p.rec ? { rec: { ...p.rec } } : {}) };
+  applyCourseKey(S.project);
+  REC.attach(S.project, p.recWhy || 'neu');
   S.curPkg = '';
   preloadAssets();
   S.status = {}; S.info = {}; S.editing = null; $('editorPane').hidden = true;
@@ -1758,6 +1775,7 @@ function loadProject(p, { benchFrom } = {}) {
   syncBreakpoints();
   clearBench();
   $('projName').textContent = '· ' + p.name;
+  renderRecBadge();
   save(); tabAnnounce();
   const ok = compileAll({ silent: true });
   if (ok && benchFrom) {
@@ -1778,6 +1796,7 @@ function projectMenu() {
   items.push({ label: 'Neue Notiz im Diagramm', plain: true, action: () => addNote() });
   items.push({ label: 'Zurücksetzen (Objekte und Klassenvariablen)', plain: true, title: 'Wie „Virtuelle Maschine zurücksetzen“ in BlueJ: beendet ein laufendes Programm, leert die Objektleiste und initialisiert statische Variablen neu', action: resetMachine });
   items.push({ label: 'Klasse aus anderem Projekt übernehmen …', plain: true, action: importClassDialog });
+  items.push({ label: REC.active() ? 'Entstehungsverlauf ansehen …' : 'Entstehung aufzeichnen …', plain: true, title: 'Für nachvollziehbare Abgaben: zeichnet auf, wie der Code entsteht', action: recDialog });
   items.push({ header: 'Datei und Weitergeben' });
   items.push({ label: 'Link zum Projekt / QR-Code …', plain: true, action: linkDialog });
   items.push({ label: 'Drucken / als PDF …', plain: true, action: () => printDialog() });
@@ -1829,7 +1848,7 @@ function saveAsDialog() {
   const form = document.createElement('form'); form.className = 'field';
   form.innerHTML = '<label for="saName">Name der Kopie</label><input id="saName" autocomplete="off">';
   form.querySelector('input').value = uniqueProjectName(S.project.name + ' Kopie');
-  const ok = () => { const v = form.querySelector('input').value.trim(); if (!v) return true; const d = projectData(); loadProject({ name: uniqueProjectName(v), classes: d.classes.map(c => ({ ...c, id: undefined })), files: d.files, pkgs: d.pkgs, notes: d.notes.map(n => ({ ...n, id: undefined })), readme: d.readme, readmePos: d.readmePos }); toast(`Kopie „${S.project.name}“ gespeichert und geöffnet.`); };
+  const ok = () => { const v = form.querySelector('input').value.trim(); if (!v) return true; const d = projectData(); const rec = d.rec ? { id: 'p' + newId(), rec: d.rec, recWhy: 'kopie' } : {}; if (rec.id) REC.copyStore(d.id, rec.id); loadProject({ name: uniqueProjectName(v), classes: d.classes.map(c => ({ ...c, id: rec.id ? c.id : undefined })), files: d.files, pkgs: d.pkgs, notes: d.notes.map(n => ({ ...n, id: undefined })), readme: d.readme, readmePos: d.readmePos, ...rec }); toast(`Kopie „${S.project.name}“ gespeichert und geöffnet.`); };
   form.addEventListener('submit', (e) => { e.preventDefault(); if (ok() !== true) modals[modals.length - 1].close(); });
   openModal({ title: 'Kopie speichern unter', body: form, actions: [{ label: 'Abbrechen' }, { label: 'Speichern', primary: true, action: ok }] });
 }
@@ -1855,7 +1874,7 @@ function libraryDialog() {
       const del = document.createElement('button'); del.type = 'button'; del.className = 'btn small ghost'; del.textContent = 'Löschen';
       del.addEventListener('click', () => {
         if (del.dataset.confirm !== '1') { del.dataset.confirm = '1'; del.textContent = 'Wirklich löschen?'; del.style.color = 'var(--err)'; return; }
-        const l = readLib(); delete l.projects[pr.id]; writeLib(l);
+        const l = readLib(); delete l.projects[pr.id]; writeLib(l); REC.forget(pr.id);
         if (pr.id === S.project.id) { const rest = Object.values(l.projects).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0)); if (rest.length) loadProject(rest[0]); else loadProject({ name: 'Neues Projekt', classes: [] }); }
         render();
       });
@@ -1940,25 +1959,128 @@ function qrFullscreen(qr, title) {
   el.querySelector('button').focus();
 }
 // Link beim Start (oder später über hashchange) öffnen
-async function openFromLink() {
-  const data = WBShare.fromHash(location.hash); if (!data) return;
+async function openFromLink(task) {
+  const data = WBShare.fromHash(location.hash);
+  if (!data) { if (task && task.course) openCourse(task); else if (task) openTask(task); return; }
   history.replaceState(null, '', hereUrl());   // beim Neuladen nicht noch einmal fragen
   let p;
   try { p = await WBShare.decode(data); } catch (e) { toast('Projekt-Link: ' + e.message, true); return; }
   const fp = WBShare.fingerprint(data);
   const mine = Object.values(readLib().projects).filter(q => q.src === fp).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
-  const openCopy = () => { syncEditor(); save(); loadProject({ ...p, name: uniqueProjectName(p.name), src: fp }); toast(`Projekt „${S.project.name}“ aus dem Link geöffnet und unter „Meine Projekte“ gespeichert.`); };
-  if (mine && mine.id === S.project.id) { toast(`Du arbeitest schon an „${mine.name}“ aus diesem Link.`); return; }
+  const openCopy = () => { syncEditor(); save(); loadProject({ ...p, name: uniqueProjectName(task && task.a ? task.a : p.name), src: fp, ...(task ? { rec: recConfig(task), recWhy: 'link' } : {}) }); toast(`Projekt „${S.project.name}“ aus dem Link geöffnet und unter „Meine Projekte“ gespeichert.`); if (task) recStartNote(); };
+  if (mine && mine.id === S.project.id) { toast(`Du arbeitest schon an „${mine.name}“ aus diesem Link.`); applyTask(task); return; }
   if (mine) {
     const when = mine.savedAt ? new Date(mine.savedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '';
     const body = document.createElement('p'); body.style.margin = '0';
     body.textContent = `Diesen Link hast du schon einmal geöffnet. Deine Fassung „${mine.name}“ (zuletzt gespeichert ${when}) liegt unter „Meine Projekte“.`;
-    openModal({ title: 'Projekt aus Link', body, actions: [{ label: 'Original neu öffnen', action: openCopy }, { label: 'Mit meiner Fassung weiterarbeiten', primary: true, action: () => { syncEditor(); save(); loadProject(mine); toast(`Projekt „${mine.name}“ geöffnet.`); } }] });
+    openModal({ title: 'Projekt aus Link', body, actions: [{ label: 'Original neu öffnen', action: openCopy }, { label: 'Mit meiner Fassung weiterarbeiten', primary: true, action: () => { syncEditor(); save(); loadProject(mine); toast(`Projekt „${mine.name}“ geöffnet.`); applyTask(task); } }] });
     return;
   }
   openCopy();
 }
 window.addEventListener('hashchange', () => { if (WBShare.fromHash(location.hash)) openFromLink(); });
+
+// ---- Kurs-Code (44.5): index.html?kurs=<Name>&k=<öffentlicher Schlüssel>
+// Einmal zu Beginn einer Projektphase geöffnet, bleibt der Schlüssel der Lehrkraft in diesem Browser.
+// Ab dann zeichnen alle Projekte auf, und der Verlauf jeder ZIP ist für die Lehrkraft verschlüsselt.
+// Der Schlüssel reist im Verlauf der ZIP mit: Wer eine solche ZIP auf einem anderen Gerät importiert,
+// übernimmt ihn dort ebenfalls.
+// ---- Aufgaben-Link mit Vorlage (37.1, optional): index.html?abgabe=1&a=<Aufgabe>&k=<Schlüssel>#p=…
+const KURS_KEY = 'javawerkbank.kursschluessel.v1';
+function courseKey() { try { const c = JSON.parse(localStorage.getItem(KURS_KEY) || 'null'); if (c && c.k && c.kid) return c; } catch (e) { } return null; }
+function setCourseKey(c) { try { if (c) localStorage.setItem(KURS_KEY, JSON.stringify({ k: c.k, kid: c.kid, kurs: c.kurs || '', seit: c.seit || Date.now() })); else localStorage.removeItem(KURS_KEY); } catch (e) { } }
+// Projekt beim Laden mit dem Kursschlüssel verbinden (ausdrücklich beendete Aufzeichnungen bleiben aus)
+function applyCourseKey(p) {
+  const c = courseKey(); if (!c) return;
+  if (!p.rec) p.rec = { a: '', k: c.k, kid: c.kid, kurs: c.kurs };
+  else if (!p.rec.k && !p.rec.off) Object.assign(p.rec, { k: c.k, kid: c.kid, kurs: c.kurs });
+}
+async function taskFromUrl() {
+  const u = new URL(location.href), q = u.searchParams;
+  const course = q.has('kurs') && q.has('k');
+  if (q.get('abgabe') !== '1' && !course) return null;
+  const t = { a: (q.get('a') || '').trim().slice(0, 120), k: (q.get('k') || '').trim(), kurs: (q.get('kurs') || '').trim().slice(0, 120), course: course && q.get('abgabe') !== '1' };
+  for (const n of ['abgabe', 'a', 'k', 'kurs']) q.delete(n);
+  history.replaceState(null, '', u.href);
+  if (t.k) {
+    try { await WBVerlauf.importPublic(t.k); t.kid = await WBVerlauf.kidOf(t.k); }
+    catch (e) { toast((t.course ? 'Kurs-Code: ' : 'Aufgaben-Link: ') + e.message + (t.course ? '' : ' Der Verlauf wird deshalb unverschlüsselt aufgezeichnet.'), true); t.k = ''; }
+  }
+  if (!t.k) { delete t.k; delete t.kid; if (t.course) return null; }
+  else { const old = courseKey(); if (!old || old.k !== t.k) setCourseKey({ k: t.k, kid: t.kid, kurs: t.kurs || (old && old.kurs) || '' }); }
+  return t;
+}
+function recConfig(t) { return { a: t.a || '', ...(t.k ? { k: t.k, kid: t.kid } : {}), ...(t.kurs ? { kurs: t.kurs } : {}) }; }
+function openCourse(t) {
+  if (S.project.rec && !S.project.rec.off && S.project.rec.k !== t.k) { Object.assign(S.project.rec, { k: t.k, kid: t.kid, kurs: t.kurs }); save(); }
+  if (!REC.active()) REC.enable(S.project, recConfig(t), S.project.rec ? 'an' : 'neu');
+  save(); renderRecBadge();
+  toastAction(`Kurs-Code${t.kurs ? ` „${t.kurs}“` : ''} gespeichert: Ab jetzt wird in allen Projekten in diesem Browser aufgezeichnet, wie dein Code entsteht, und der Verlauf in deinen ZIP-Dateien ist für die Lehrkraft verschlüsselt.`, 'Was wird gespeichert?', recDialog, 15000);
+}
+function recStartNote() { toastAction(`Für ${S.project.rec && S.project.rec.a ? `die Aufgabe „${S.project.rec.a}“` : 'dieses Projekt'} wird aufgezeichnet, wie dein Code entsteht.`, 'Was wird gespeichert?', recDialog, 12000); }
+// Aufgabe ohne Vorlage oder für ein schon vorhandenes Projekt
+function applyTask(task) {
+  if (!task) return;
+  if (REC.active()) { if (task.k && !S.project.rec.k) { Object.assign(S.project.rec, recConfig(task)); save(); renderRecBadge(); } return; }
+  REC.enable(S.project, recConfig(task), 'neu'); save(); renderRecBadge(); recStartNote();
+}
+function openTask(task) {
+  const src = 'abgabe:' + WBShare.fingerprint((task.a || '') + '|' + (task.k || ''));
+  const mine = Object.values(readLib().projects).filter(q => q.src === src).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
+  syncEditor(); save();
+  if (mine) { if (mine.id !== S.project.id) loadProject(mine); applyTask(task); toast(`Weiter mit „${S.project.name}“.`); return; }
+  loadProject({ name: uniqueProjectName(task.a || 'Abgabe'), classes: [], src, rec: recConfig(task), recWhy: 'neu' });
+  recStartNote();
+}
+function renderRecBadge() {
+  const b = $('recBadge'); if (!b) return;
+  const on = REC.active();
+  b.hidden = !on;
+  if (on) b.title = 'Der Entstehungsverlauf wird aufgezeichnet' + (S.project.rec.k ? ' und für die Lehrkraft verschlüsselt' : '') + '. Antippen: ansehen, was gespeichert wird.';
+}
+const fmtTime = (ms) => new Date(ms).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'medium' });
+const fmtDur = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+// Transparenz (43.1–43.3): was aufgezeichnet wird, der eigene Verlauf, Löschen und Beenden
+function recDialog() {
+  syncEditor(); save();
+  const info = REC.info();
+  const wrap = document.createElement('div'); wrap.className = 'helpgrid recview';
+  const what = `<p><b>Was wird gespeichert?</b> Nur Änderungen an diesem Projekt: was du schreibst, löschst und einfügst (mit Uhrzeit), wann du übersetzt (mit Fehlermeldung) und welche Methoden du aufrufst. <b>Nicht</b> gespeichert werden Tastenanschläge außerhalb des Editors, andere Tabs oder Apps, Bildschirm, Kamera, Standort oder Namen.</p>
+  <p><b>Wo?</b> Nur hier im Browser und in der ZIP-Datei, die du abgibst. Es gibt keinen Server, nichts wird übertragen. Die Lehrkraft sieht den Verlauf erst, wenn du ihr die ZIP gibst.</p>
+  <p><b>Wozu?</b> Damit sichtbar wird, wie deine Lösung entstanden ist. Auffälligkeiten sind ein Anlass für ein Gespräch, keine Note.</p>`;
+  if (!info || !info.on) {
+    wrap.innerHTML = what + `<p>Die Aufzeichnung ist ${info ? 'ausgeschaltet' : 'für dieses Projekt nicht eingeschaltet'}. Schaltest du sie ein, beginnt der Verlauf mit dem jetzigen Stand.</p>`;
+    openModal({ title: 'Entstehung aufzeichnen', body: wrap, wide: true, actions: [{ label: 'Abbrechen' }, { label: 'Aufzeichnung starten', primary: true, action: () => { REC.enable(S.project, { ...(S.project.rec || {}) }, info ? 'an' : 'neu'); save(); renderRecBadge(); toast('Die Aufzeichnung läuft.'); } }] });
+    return;
+  }
+  const r = info.rec, seg = info.seg;
+  const st = WBVerlauf.analyse(seg);
+  const names = new Map(); for (const c of seg.base) names.set(c.id, c.name); for (const e of seg.ev) if (e.k === 'neu' || e.k === 'nm') names.set(e.c, e.n); for (const c of S.project.classes) names.set(c.id, c.name);
+  const nameOf = (id) => names.get(id) || 'Klasse';
+  const ck = courseKey();
+  const key = (r.k ? `<p><b>Verschlüsselt für die Lehrkraft</b> (Schlüssel ${esc(r.kid || '')}). In der ZIP kann nur sie den Verlauf öffnen. Hier siehst du ihn trotzdem vollständig.</p>` : '<p><b>Unverschlüsselt:</b> Dieses Projekt hat keinen Schlüssel der Lehrkraft. Der Verlauf liegt lesbar in der ZIP.</p>') +
+    (ck ? `<p><b>Kurs-Code${ck.kurs ? ` „${esc(ck.kurs)}“` : ''}:</b> gilt seit ${esc(fmtTime(ck.seit))} für alle Projekte in diesem Browser.</p>` : '');
+  wrap.innerHTML = (r.a ? `<p><b>Aufgabe:</b> ${esc(r.a)}</p>` : '') + (r.kurs && !ck ? `<p><b>Kurs:</b> ${esc(r.kurs)}</p>` : '') + key + what +
+    `<table class="rectab"><tr><td>Beginn</td><td>${esc(fmtTime(seg.start))} (${esc(WBVerlauf.WHY[seg.why] || seg.why)})</td></tr>
+    <tr><td>Sitzungen</td><td>${st.sitzungen}</td></tr><tr><td>Aktive Zeit</td><td>${esc(fmtDur(st.aktivMs))}</td></tr>
+    <tr><td>Geschrieben / gelöscht</td><td>${st.geschrieben} / ${st.geloescht} Zeichen</td></tr>
+    <tr><td>Eingefügt</td><td>${st.einfuegen.anzahl}× (von außen ${st.einfuegen.extern}, aus dem Projekt ${st.einfuegen.intern}, aus der Vorlage ${st.einfuegen.vorlage} Zeichen)</td></tr>
+    <tr><td>Übersetzt</td><td>${st.uebersetzt.ok} ohne, ${st.uebersetzt.fehler} mit Fehlern</td></tr>
+    ${info.prev.length ? `<tr><td>Frühere Teile</td><td>${info.prev.length} (aus einer ZIP übernommen${info.prev.some(t => t.enc) ? ', verschlüsselt: nur die Lehrkraft kann sie lesen' : ''})</td></tr>` : ''}
+    <tr><td>Größe</td><td>${Math.ceil(info.size / 1024)} KB</td></tr></table>`;
+  const list = document.createElement('ol'); list.className = 'reclist'; list.reversed = true;
+  const ev = seg.ev.slice(-300).reverse();
+  for (const e of ev) { const li = document.createElement('li'); li.textContent = new Date(seg.start + e.t).toLocaleTimeString('de-DE') + ' · ' + WBVerlauf.describe(e, nameOf); if (e.k === 'paste' && e.o === 'extern') li.className = 'ext'; list.appendChild(li); }
+  if (!ev.length) list.innerHTML = '<li>Noch keine Schritte.</li>';
+  const h = document.createElement('p'); h.innerHTML = `<b>Dein Verlauf</b> (neueste zuerst${seg.ev.length > 300 ? ', die letzten 300 von ' + seg.ev.length : ''}):`;
+  wrap.append(h, list);
+  const ctl = openModal({ title: 'Entstehungsverlauf', body: wrap, wide: true, actions: [
+    { label: 'Verlauf löschen', action: () => { confirmModal('Verlauf löschen?', 'Der bisherige Verlauf wird gelöscht. Die Aufzeichnung läuft weiter, und in der Abgabe steht, dass gelöscht wurde.', 'Löschen', () => { REC.clear(); toast('Der Verlauf wurde gelöscht.'); }); } },
+    ...(ck ? [{ label: 'Kurs-Code entfernen', action: () => { confirmModal('Kurs-Code entfernen?', 'Neue Projekte werden dann nicht mehr aufgezeichnet. Projekte, die schon aufzeichnen, zeichnen weiter auf, bis du dort die Aufzeichnung beendest.', 'Entfernen', () => { setCourseKey(null); toast('Der Kurs-Code wurde entfernt.'); }); } }] : []),
+    { label: 'Aufzeichnung beenden', action: () => { confirmModal('Aufzeichnung beenden?', 'Ab jetzt wird nichts mehr aufgezeichnet. Der bisherige Verlauf bleibt in der Abgabe, zusammen mit dem Hinweis, dass die Aufzeichnung beendet wurde.', 'Beenden', () => { REC.disable(); save(); renderRecBadge(); toast('Die Aufzeichnung ist beendet.'); }); } },
+    { label: 'Schließen', primary: true }] });
+  return ctl;
+}
 
 // ---- Klasse aus anderem Projekt übernehmen (Punkt 27)
 function importClassDialog() {
@@ -1990,6 +2112,7 @@ function importClassDialog() {
 function copyClasses(src, list) {
   const res = { added: 0, replaced: 0, files: 0 };
   S.project.files = S.project.files || [];
+  REC.note({ k: 'imp', o: 'projekt', n: list.map(c => c.name) });
   for (const c of list) {
     const ex = classByName(c.name);
     if (ex) { ex.code = c.code; ex.pkg = c.pkg || ''; refreshInfo(ex); S.status[ex.id] = { dirty: true }; res.replaced++; continue; }
@@ -2225,6 +2348,8 @@ async function makeZip() {
   for (const c of S.project.classes) folder.file(`${pdir(c.pkg || '')}${c.name}.java`, c.code);
   for (const f of S.project.files || []) { const i = f.data.indexOf(','); folder.file(f.name, f.data.slice(i + 1), { base64: true }); }
   folder.file('package.bluej', packageBluej(''));
+  try { const v = await REC.exportFile(); if (v) folder.file(WBVerlauf.FILE, v); }
+  catch (e) { toast('Der Verlauf konnte nicht verschlüsselt werden: ' + e.message + ' Die ZIP enthält ihn deshalb nicht.', true); }
   for (const p of allPackages()) folder.file(pdir(p) + 'package.bluej', packageBluej(p));
   folder.file('README.TXT', (S.project.readme ? S.project.readme.replace(/\s*$/, '\n') : WBDiag.README_TEMPLATE.replace('PROJEKTBEZEICHNUNG:', 'PROJEKTBEZEICHNUNG: ' + S.project.name)).replace(/\r?\n/g, '\r\n'));
   try { return { blob: await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), name: dir + '.zip' }; }
@@ -2290,8 +2415,15 @@ async function importZip(file) {
   }
   const folderName = root.replace(/\/$/, '').split('/').pop();
   const name = uniqueProjectName(folderName || file.name.replace(/\.zip$/i, ''));
+  // Verlauf aus der ZIP (Stufe G): frühere Teile übernehmen, die Aufzeichnung geht weiter
+  const vEntry = entries.find(f => f.name === root + WBVerlauf.FILE);
+  const extra = {};
+  if (vEntry) {
+    try { const vf = WBVerlauf.parseFile(await vEntry.async('string')); extra.id = 'p' + newId(); REC.importFile(extra, vf); extra.recWhy = 'zip'; if (vf.schluessel && !courseKey()) { const kid = await WBVerlauf.kidOf(vf.schluessel); if (kid === vf.kid) { setCourseKey({ k: vf.schluessel, kid, kurs: vf.kurs || '' }); toast(`Der Kurs-Code${vf.kurs ? ` „${vf.kurs}“` : ''} aus der ZIP gilt jetzt auch in diesem Browser.`); } } }
+    catch (e) { toast('Der Verlauf in der ZIP konnte nicht gelesen werden: ' + e.message, true); }
+  }
   syncEditor(); save();
-  loadProject({ name, classes, files, pkgs, notes, readme, readmePos });
+  loadProject({ name, classes, files, pkgs, notes, readme, readmePos, ...extra });
   toast(`Projekt „${name}“ mit ${classes.length} Klasse${classes.length === 1 ? '' : 'n'}${files.length ? ` und ${files.length} Bild-/Klangdatei${files.length === 1 ? '' : 'en'}` : ''} importiert.` + (Object.keys(pkgs).length || classes.some(c => c.pkg) ? ` Pakete: ${[...new Set(classes.map(c => c.pkg).filter(Boolean))].join(', ')}.` : '') + (skipped ? ` ${skipped} Datei(en) aus anderen Ordnern wurden übersprungen.` : ''));
   if (!S.compiledOnce && classes.length) toast('Hinweis: Das Projekt enthält Fehler oder nicht unterstützte Java-Teile. Klicke auf „Übersetzen“, um sie zu sehen.', true);
 }
@@ -2302,6 +2434,7 @@ $('fileInput').addEventListener('change', async (ev) => {
   const media = all.filter(f => assetKind(f.name));
   if (media.length) await addAssetFiles(media);
   const files = all.filter(f => !/\.zip$/i.test(f.name) && !assetKind(f.name));
+  if (files.length) REC.note({ k: 'imp', o: 'datei', n: files.map(f => f.name) });
   let added = 0;
   for (const f of files) {
     const code = await f.text();
@@ -2316,7 +2449,8 @@ $('fileInput').addEventListener('change', async (ev) => {
 
 function helpDialog() {
   const d = document.createElement('div'); d.className = 'helpgrid';
-  d.innerHTML = `<p><b>Klassendiagramm:</b> Klick auf eine Klasse öffnet ihr Menü (Objekte erzeugen, statische Methoden aufrufen). Doppelklick öffnet den Quelltext. Klassen lassen sich verschieben.</p>
+  d.innerHTML = `<p><b>Entstehungsverlauf</b> (nur wenn die Lehrkraft eine Aufgabe mit Aufzeichnung verteilt oder du sie unter „Projekt ▾ → Entstehung aufzeichnen …“ einschaltest): Die Werkbank speichert dann, wie dein Code entsteht – Schreiben, Löschen, Einfügen, Übersetzen und Methodenaufrufe in diesem Projekt, mit Uhrzeit. Nichts außerhalb des Editors, keine anderen Tabs, kein Bildschirm, keine Kamera, kein Standort. Der Verlauf bleibt im Browser und kommt nur in die ZIP-Datei, die du abgibst; bei Aufgaben der Lehrkraft ist er dort für sie verschlüsselt. Die rote Anzeige „● Verlauf wird aufgezeichnet“ oben zeigt dir deinen eigenen Verlauf; dort kannst du ihn auch löschen oder die Aufzeichnung beenden (die Abgabe vermerkt das). Zweck: Gesprächsanlass über die Entstehung der Lösung, keine Grundlage für eine Note. Vor dem Einsatz stimmt die Schule das mit der bzw. dem Datenschutzbeauftragten ab.</p>
+  <p><b>Klassendiagramm:</b> Klick auf eine Klasse öffnet ihr Menü (Objekte erzeugen, statische Methoden aufrufen). Doppelklick öffnet den Quelltext. Klassen lassen sich verschieben.</p>
   <p><b>Diagramm-Werkzeuge</b> (oben rechts): <b>Erbt von</b> – Pfeil von der Unterklasse zur Oberklasse ziehen, dann steht <code>extends</code> bzw. <code>implements</code> im Quelltext; ein Klick auf einen Vererbungspfeil entfernt ihn wieder. <b>+ Notiz</b> legt einen Zettel ins Diagramm. <b>Benutzt-Pfeile</b> blendet die gestrichelten „benutzt“-Pfeile aus. <b>− / + </b> zoomt (auch <code>Strg</code> + Mausrad). Der Zettel oben links ist die Projektbeschreibung (README.TXT). Rechtsklick auf eine freie Stelle zeigt weitere Befehle.</p>
   <p><b>Pakete:</b> „Projekt ▾ → Neues Paket …“ legt ein Paket an; es erscheint als Ordner im Diagramm, ein Doppelklick öffnet es. Neue Klassen landen im gerade geöffneten Paket und bekommen die Zeile <code>package …;</code>. Klassen aus anderen Paketen brauchen <code>import paket.Klasse;</code> (oder <code>import paket.*;</code>) und müssen <code>public</code> sein. Oben links zeigt die Leiste, in welchem Paket du bist.</p>
   <p><b>Übersetzen:</b> Nach jeder Änderung neu übersetzen (Knopf oder <code>Strg+S</code> im Editor). Schraffierte Klassen sind noch nicht übersetzt. Fehler werden mit Zeile im Editor markiert.</p>
@@ -2358,6 +2492,7 @@ $('padForm').addEventListener('submit', (ev) => {
   if (!S.compiledOnce && S.project.classes.length) padWrite('Hinweis: Das Projekt ist nicht übersetzt – eigene Klassen sind erst nach dem Übersetzen verfügbar.', 'note');
   const padOut = () => { if (outBuf.length) { const txt = outBuf.map(o => o.s).join(''); outBuf.length = 0; padWrite(txt.replace(/\n$/, ''), null); } };
   const env = S.padEnv;
+  REC.note({ k: 'lauf', x: code.slice(0, 200) });
   runProgram(null, { snippet: code, env, liveOut: padOut }).then((r) => {
     if (!r) return;
     padOut();
@@ -2381,6 +2516,7 @@ $('btnStop').addEventListener('click', stopProgram);
 $('btnCompile').addEventListener('click', () => compileAll());
 $('btnProject').addEventListener('click', () => { if (!menuEl.hidden) { hideMenu(); return; } projectMenu(); });
 $('btnHelp').addEventListener('click', helpDialog);
+$('recBadge').addEventListener('click', () => recDialog());
 $('btnSettings').addEventListener('click', settingsDialog);
 $('btnClearBench').addEventListener('click', clearBench);
 $('btnReset').addEventListener('click', resetMachine);
@@ -2624,7 +2760,7 @@ const tabProj = tabStartProject(readLib());
 { const l = readLib(); if (tabProj) saved = tabProj; else if (l.current && l.projects[l.current]) saved = l.projects[l.current]; }
 if (saved && (saved.classes.length || tabProj)) loadProject(saved);
 else { const ex = window.WB_EXAMPLES[0]; loadProject(ex, { benchFrom: ex.bench }); }
-openFromLink();
+taskFromUrl().then((task) => openFromLink(task));
 writeConsole('Willkommen! Klicke im Diagramm auf eine Klasse, um Objekte zu erzeugen oder Methoden aufzurufen.\n', 'note');
 padWrite('Hier kannst du Java direkt ausprobieren. Pfeiltasten ↑/↓ holen frühere Eingaben zurück.', 'note');
 renderBench();
