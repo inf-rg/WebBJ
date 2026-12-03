@@ -207,6 +207,88 @@ function analyse(segs, { pauseMs = 120000 } = {}) {
   st.anteilExtern = st.endZeichen ? Math.min(1, st.einfuegen.extern / st.endZeichen) : 0;
   return st;
 }
+/* Markierte Minuten (40.2, nach dem Texter-Konzept): Hinweise für das Gespräch, keine Befunde.
+   - extern:   Einfügen von außen ab grossAb Zeichen (spaet: in den letzten endeMs vor dem letzten Schritt)
+   - abtippen: in einer Minute mindestens abtippenAb neu geschriebene Zeichen bei höchstens loeschQuote
+               gelöschten (gleichmäßiges Abtippen ohne Korrekturen); aufeinanderfolgende Minuten werden
+               zu einem Abschnitt zusammengefasst.
+   Als geschrieben zählt nur, was nicht eingefügt wurde und nicht kurz zuvor gelöschten Text wiederherstellt
+   (Rückgängig). Ergebnis: [{ art, si, n, t, bis, zeichen, geloescht, spaet, text }], si = Teil, n = Schritt
+   (1-basiert, Stand nach dem Schritt), t/bis = Zeitpunkte in ms. */
+function marks(segs, { grossAb = 300, abtippenAb = 200, loeschQuote = 0.05, endeMs = 600000 } = {}) {
+  segs = Array.isArray(segs) ? segs : [segs];
+  const out = [], mins = new Map(); let lastAbs = 0;
+  segs.forEach((seg, si) => {
+    const t0 = seg.start || 0, pend = new Map(), gone = new Map();
+    (seg.ev || []).forEach((e, i) => {
+      const abs = t0 + (e.t || 0); lastAbs = Math.max(lastAbs, abs);
+      if (e.k === 'paste') {
+        pend.set(e.c, (pend.get(e.c) || 0) + (e.n || 0));
+        if ((e.o || 'extern') === 'extern' && (e.n || 0) >= grossAb) out.push({ art: 'extern', si, n: i + 1, t: abs, zeichen: e.n, zeilen: e.z, text: e.x || '' });
+        return;
+      }
+      if (e.k !== 'e') return;
+      let neu = e.i.length;
+      neu -= Math.min(pend.get(e.c) || 0, neu); pend.delete(e.c);   // nur der nächste Schritt enthält den eingefügten Text
+      const g = gone.get(e.c) || [];
+      if (neu >= 20 && g.some((r) => r.includes(e.i))) neu = 0;   // Rückgängig oder wieder eingefügt
+      if (e.r.length >= 20) { g.push(e.r); if (g.length > 50) g.shift(); gone.set(e.c, g); }
+      const del = e.r.length + (e.x || 0);
+      if (!neu && !del) return;
+      const key = Math.floor(abs / 60000);
+      const m = mins.get(key) || { si, n: i + 1, t: abs, bis: abs, neu: 0, del: 0 };
+      m.neu += neu; m.del += del; m.bis = abs; mins.set(key, m);
+    });
+  });
+  let run = null;
+  const flush = () => { if (run) out.push(run); run = null; };
+  for (const k of [...mins.keys()].sort((a, b) => a - b)) {
+    const m = mins.get(k);
+    if (m.neu >= abtippenAb && m.del <= m.neu * loeschQuote) {
+      if (run && run.k === k - 1) { run.k = k; run.bis = m.bis; run.zeichen += m.neu; run.geloescht += m.del; run.minuten++; }
+      else { flush(); run = { art: 'abtippen', si: m.si, n: m.n, t: m.t, bis: m.bis, zeichen: m.neu, geloescht: m.del, minuten: 1, k }; }
+    } else flush();
+  }
+  flush();
+  for (const o of out) { if (o.art === 'extern') o.spaet = o.t >= lastAbs - endeMs; delete o.k; }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+/* Zwischenstände vergleichen (nach dem Texter-Konzept): Eine spätere Abgabe muss die frühere unverändert
+   enthalten. Frühere Teile stehen wörtlich darin; der letzte Teil der früheren Fassung darf in der späteren
+   weitergehen (gleicher Teil, dieselben Schritte, danach weitere). early, late: geöffnete Teile (seg) in
+   Reihenfolge; null für einen Teil, der sich nicht öffnen ließ.
+   → { ok: true|false|null, fehler: [Text], neueSchritte, neueTeile } */
+const lineage = (segs) => segs && segs[0] ? segs[0].id + '@' + segs[0].start : null;
+function containsEarlier(early, late) {
+  const res = { ok: null, fehler: [], neueSchritte: 0, neueTeile: 0 };
+  if (!early.length || !late.length || early.some((s) => !s) || late.some((s) => !s)) { res.fehler.push('Nicht alle Teile ließen sich öffnen.'); return res; }
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  if (lineage(early) !== lineage(late)) res.fehler.push('Der Verlauf beginnt anders als in der früheren Fassung (anderes Projekt, oder der Verlauf wurde gelöscht bzw. neu begonnen).');
+  else if (late.length < early.length) res.fehler.push(`Die spätere Fassung hat weniger Teile (${late.length}) als die frühere (${early.length}).`);
+  else for (let i = 0; i < early.length; i++) {
+    const E = early[i], L = late[i], last = i === early.length - 1, nr = `Teil ${i + 1}`;
+    if (E.id !== L.id || E.start !== L.start) { res.fehler.push(`${nr} wurde durch einen anderen ersetzt.`); break; }
+    if (!same(E.base, L.base)) { res.fehler.push(`Der Ausgangszustand von ${nr} wurde verändert.`); break; }
+    const ee = E.ev || [], le = L.ev || [];
+    if (!last && ee.length !== le.length) { res.fehler.push(`${nr} hat jetzt ${le.length} statt ${ee.length} Schritte.`); break; }
+    if (le.length < ee.length) { res.fehler.push(`In ${nr} fehlen ${ee.length - le.length} Schritte der früheren Fassung.`); break; }
+    const k = last ? ee.length - 1 : ee.length;
+    const j = ee.findIndex((e, n) => n < k && !same(e, le[n]));
+    if (j >= 0) { res.fehler.push(`${nr}, Schritt ${j + 1} wurde nachträglich verändert.`); break; }
+    if (last && ee.length) {
+      // der letzte Schritt darf durch Weitertippen noch gewachsen sein
+      const a = ee[ee.length - 1], b = le[ee.length - 1];
+      const ok = a.k === b.k && (a.k === 'e' ? a.c === b.c && a.p === b.p && a.r === b.r && b.t >= a.t : same(a, b));
+      if (!ok) { res.fehler.push(`${nr}, Schritt ${ee.length} wurde nachträglich verändert.`); break; }
+    }
+  }
+  if (!res.fehler.length) {
+    res.ok = true; res.neueTeile = late.length - early.length;
+    for (let i = 0; i < late.length; i++) res.neueSchritte += (late[i].ev || []).length - (early[i] ? (early[i].ev || []).length : 0);
+  } else res.ok = false;
+  return res;
+}
 // Schritt in einfachen Worten (für Schüler- und Lehreransicht)
 function describe(e, nameOf = (id) => id) {
   const n = (x) => x === 1 ? '1 Zeichen' : x + ' Zeichen';
@@ -388,6 +470,6 @@ function createRecorder({ storage, now = () => Date.now(), classes, onWarn = () 
 }
 
 root.WBVerlauf = { FILE, FORMAT, KEYFORMAT, ALG, WHY, b64, unb64, kidOf, importPublic, generateKeyPair, protectPrivateKey, unlockKeyFile, encryptFor, decryptWith,
-  partHash, diff, replay, applyStep, asFiles, compareFiles, analyse, describe, parseFile, openFile, createRecorder, fp };
+  partHash, diff, replay, applyStep, asFiles, compareFiles, analyse, marks, lineage, containsEarlier, describe, parseFile, openFile, createRecorder, fp };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.WBVerlauf;
 })(typeof window !== 'undefined' ? window : globalThis);

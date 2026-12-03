@@ -1,6 +1,6 @@
 # Java-Werkbank: Was im Vergleich zu BlueJ noch fehlt
 
-Stand: 03.12.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F), #12 (Debugger, Punkt 3 und 32.4) und #14 (2.3 Zurücksetzen, Rest von Stufe E und F) sowie #15 (Stufe G: Grundgerüst mit verschlüsseltem Verlauf und Kurs-Code) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
+Stand: 03.12.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F), #12 (Debugger, Punkt 3 und 32.4) und #14 (2.3 Zurücksetzen, Rest von Stufe E und F) sowie #15 (Stufe G: Grundgerüst mit verschlüsseltem Verlauf und Kurs-Code) und dem Pull Request zu markierten Minuten und Zwischenständen (40.2, 41.4) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
 
 **Aufwand:** S = eine kurze Sitzung · M = ein bis zwei Sitzungen · L = mehrere Sitzungen · XL = größeres Vorhaben über viele Sitzungen.
 **Nutzen:** ★★★ fast jede Unterrichtsstunde · ★★ regelmäßig · ★ gelegentlich / Oberstufe.
@@ -99,7 +99,7 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 
 40. **Prüfansicht mit Zeitraffer für die Lehrkraft** (M–L, ★★★)
     1. ~~Teil der Lehrerversion (44): Dort öffnet „Abgabe prüfen …“ eine Abgabe-ZIP schreibgeschützt.~~ (erledigt, Bereich „Abgaben prüfen“)
-    2. Zeitleiste: ~~Schieberegler über alle Schritte und Liste aller Schritte mit Markierung für Einfügen von außen (rot) und fehlgeschlagenes Übersetzen~~ (erledigt). **Offen:** grafische Zeitleiste mit Markierungen für Pausen und Sitzungen, Klick auf eine Markierung springt hin.
+    2. Zeitleiste: ~~Schieberegler über alle Schritte und Liste aller Schritte mit Markierung für Einfügen von außen (rot) und fehlgeschlagenes Übersetzen~~ (erledigt). ~~**Markierte Minuten** (nach dem Texter-Konzept „Arbeitsstatistiken“): große Einfügungen von außen (ab 300 Zeichen, „kurz vor Schluss“ in den letzten 10 Minuten) und Minuten mit viel neuem Code fast ohne Löschen (ab 200 Zeichen pro Minute, höchstens 5 % gelöscht) als Hinweis auf gleichmäßiges Abtippen; Liste in der Prüfansicht, Klick springt in die Zeitleiste, Spalte in der Übersicht~~ (erledigt, siehe unten). **Offen:** grafische Zeitleiste mit Markierungen für Pausen und Sitzungen; Grenzwerte nach ersten Erfahrungen anpassen (300 Zeichen, 200 Zeichen pro Minute, 5 %).
     3. Wiedergabe: ~~„Abspielen“ Schritt für Schritt mit dem Quelltext der jeweiligen Klasse~~ (erledigt). **Offen:** Geschwindigkeiten 1×, 10×, 60× nach echter Zeit, Pausen überspringen, Anzeige mit Syntaxfarben wie im Editor.
     4. ~~Zusammenfassung auf einer Seite: Arbeitszeit, Zahl der Sitzungen, Anteil eingefügt von außen, größte Einfügungen mit Inhalt. Als PDF oder Ausdruck für die Akte.~~ (erledigt; **offen:** Fehlerverlauf als Diagramm)
     5. ~~Hinweis, wenn eine ZIP **keinen** Verlauf enthält oder der Verlauf nicht zum Code passt (siehe 41).~~ (erledigt)
@@ -107,7 +107,8 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 41. **Manipulationsschutz des Verlaufs** (S–M, ★★)
     1. ~~Hash-Kette~~: Ersetzt durch die authentifizierte Verschlüsselung aus 44.5 (AES-GCM). Ein nachträglich geänderter Teil lässt sich nicht mehr entschlüsseln, die Lehrerversion meldet das. Unverschlüsselte Verläufe (selbst eingeschaltet, ohne Schlüssel) werden in der Lehrerversion als „könnte bearbeitet worden sein“ markiert. Eine eigene Hash-Kette würde darüber hinaus nichts schützen, weil sie in der Schüler-App neu berechnet werden kann.
     2. ~~Stärkste Prüfung ohne Server:~~ (erledigt, dazu Prüfung, dass jeder weitere Teil genau mit dem Endstand des vorigen beginnt) Die Prüfansicht spielt den Verlauf von der Vorlage an vollständig nach und vergleicht das Ergebnis mit den `.java`-Dateien der ZIP. Wurde Code außerhalb der Werkbank geändert (z. B. in einem anderen Editor), passt der Endstand nicht. Die Prüfansicht zeigt dann die abweichenden Stellen.
-    3. Ehrliche Grenze: Da alles im Browser des Schülers läuft, kann jemand mit genug Fachwissen einen passenden Verlauf künstlich erzeugen. Eine Prüfsumme allein schützt davor nicht. Echte Fälschungssicherheit bräuchte eine Abgabe an einen Server oder eine Signatur durch die Lehrkraft, was der Grundidee „ohne Server“ widerspricht. Optional später: Prüfsumme des Endstands bei der Abgabe an die Lehrkraft übermitteln, z. B. als kurzer Code zum Abschreiben oder per Schul-Plattform.
+    3. Ehrliche Grenze: Da alles im Browser des Schülers läuft, kann jemand mit genug Fachwissen einen passenden Verlauf künstlich erzeugen. Eine Prüfsumme allein schützt davor nicht. Echte Fälschungssicherheit bräuchte eine Abgabe an einen Server oder eine Signatur durch die Lehrkraft, was der Grundidee „ohne Server“ widerspricht. Optional später: Prüfsumme des Endstands bei der Abgabe an die Lehrkraft übermitteln, z. B. als kurzer Code zum Abschreiben oder per Schul-Plattform. **Verankerung** wie im Texter-Konzept (Prüfdienst der Schule als PHP-Skript auf dem Schul-Webspace, signierte Zeitquittungen, Prüfung mit eingebautem öffentlichem Schlüssel, die Lehrerversion bliebe offline): nicht eigens für die Werkbank bauen, sondern erst entscheiden, wenn der Prüfdienst für Texter steht, und ihn dann mitnutzen (z. B. eingeschaltet über den Kurs-Code).
+    4. ~~**Zwischenstände vergleichen** (nach dem Texter-Konzept): Gibt die Klasse zu jeder Stunde bzw. jedem Beratungstermin eine ZIP ab, muss jede spätere Fassung die frühere unverändert enthalten. Die Lehrerversion erkennt Fassungen derselben Arbeit selbst (gleicher Verlaufsbeginn), zeigt „Fassung 2 von 3“ und prüft jede gegen die vorige; dazu „Mit früherer Fassung vergleichen …“ für eine von Hand gewählte ZIP, z. B. wenn der Verlauf dazwischen gelöscht wurde.~~ (erledigt, siehe unten) **Offen:** entscheiden, ob Zwischenabgaben im Kurs verpflichtend sind.
 
 42. **Abgaben untereinander vergleichen** (M–L, ★★★)
     1. Teil der Lehrerversion (44): „Abgaben vergleichen …“ lädt mehrere ZIPs auf einmal, z. B. alle Abgaben einer Klasse.
@@ -147,9 +148,15 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 4. ~~**5 und 6**~~, ~~Stufe B (12 bis 14)~~, ~~Stufe C (16 bis 19)~~, ~~Stufe D (20 bis 24)~~ und ~~Stufe F (29 bis 36)~~ (erledigt).
 5. **7 JUnit**.
 6. ~~**25 Projekt per Link teilen**, 26 und 27~~ sowie ~~30.6 und 34.5~~ (erledigt, Pull Request #14).
-7. **Stufe G**: Grundgerüst mit Verschlüsselung gemergt (Pull Request #15). Als Nächstes 42 (Abgabenvergleich) und die signierte Vorlage aus 44.5, dann der Ausbau der Prüfansicht (40.2, 40.3).
+7. **Stufe G**: Grundgerüst mit Verschlüsselung gemergt (Pull Request #15), markierte Minuten (40.2) und Zwischenstände (41.4) ergänzt. Als Nächstes 42 (Abgabenvergleich) und die signierte Vorlage aus 44.5, dann der Ausbau der Prüfansicht (40.2, 40.3).
 
 ## Erledigt
+
+Markierte Minuten und Zwischenstände vergleichen (40.2, 41.4; Anregung aus dem Texter-Konzept „Arbeitsstatistiken und Schreibprotokoll“, 03.12.2026):
+
+- `verlauf.js`: `marks()` liefert markierte Minuten (große Einfügung von außen, viel neuer Code fast ohne Löschen). Als geschrieben zählt nur, was weder eingefügt wurde noch kurz zuvor gelöschten Text wiederherstellt (Rückgängig). `containsEarlier()` prüft, ob eine spätere Fassung die frühere unverändert enthält; der letzte Teil der früheren Fassung darf weitergehen (im Browser weitergearbeitet), frühere Teile müssen gleich sein (aus der ZIP fortgesetzt).
+- Lehrerversion (offline, nicht im Repository): Spalte „Markierte Minuten“, Abschnitt mit Sprung in die Zeitleiste, markierte Schritte in der Schrittliste hervorgehoben; Fassungen derselben Arbeit werden erkannt und verglichen, eine nicht enthaltene frühere Fassung macht die Abgabe „auffällig“; Knopf „Mit früherer Fassung vergleichen …“.
+- Tests: `node tests/verlauf.js` (markierte Minuten, Fassungen) und `LEHRER_HTML=<Pfad> node tests/verlauf-browser.js` (Fassung 2 von 2, Vergleich von Hand, Abtippen wird markiert, Sprung in die Zeitleiste).
 
 Gemergt am 03.12.2026 (Pull Request #16, Lehrerversion nur noch offline):
 

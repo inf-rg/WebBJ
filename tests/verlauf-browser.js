@@ -161,6 +161,12 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   check('zwei Teile, lückenlos, Endstand passt', [r2[1], r2[2], r2[4]], ['vorhanden', 'passt', '2']);
   await tp.click(`#tbl tbody tr:has-text("${path.basename(zip2)}")`); await wait(300);
   check('Detail: Teile lückenlos aneinandergehängt', (await tp.textContent('#detail')).includes('2 Teile (Stunden bzw. Geräte) lückenlos'), true);
+  // Zwischenstände: die frühere Abgabe (erste ZIP) steckt unverändert in der späteren
+  check('Fassungen erkannt', [r2[0].includes('Fassung 2 von 2'), (await tp.textContent('#detail')).includes('Enthält die frühere Fassung')], [true, true]);
+  check('Spalte „Markierte Minuten“', (await tp.$$eval('#tbl thead th', (a) => a.map((x) => x.textContent))).includes('Markierte Minuten'), true);
+  check('Abschnitt „Markierte Minuten“', (await tp.textContent('#detail')).includes('Keine Minute markiert.'), true);
+  await tp.setInputFiles('#cmpFile', zipPath); await wait(600);
+  check('von Hand mit früherer Fassung verglichen', (await tp.textContent('#cmpOut')).includes('unverändert, dazu'), true);
   await tp.$eval('#tl', (e) => { e.value = '0'; e.dispatchEvent(new Event('input')); });
   check('Zeitraffer über beide Teile beginnt mit der Vorlage', await tp.textContent('#tlCode'), VORLAGE);
   // dritte Stunde: Teil 1 weglassen → Kette bricht
@@ -170,6 +176,8 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   await tp.setInputFiles('#zipFiles', cutPath); await wait(600);
   await tp.click('#tbl tbody tr:has-text("ohne-teil1.zip")'); await wait(300);
   check('fehlender früherer Teil fällt auf', (await tp.textContent('#detail')).includes('Ein früherer Teil fehlt'), true);
+  await tp.setInputFiles('#cmpFile', zipPath); await wait(600);
+  check('Vergleich mit früherer Fassung: nicht enthalten', (await tp.textContent('#cmpOut')).includes('nicht unverändert: Der Verlauf beginnt anders'), true);
 
   // ---- Kurs-Code: einmal scannen, danach zeichnen alle Projekte verschlüsselt auf
   await tp.fill('#taskName', 'EF Projektphase'); await tp.fill('#taskLink', ''); await tp.click('#btnTask');
@@ -185,12 +193,22 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   await kp.reload(); await wait(600);
   check('nach dem Neuladen weiter aktiv', await kp.isVisible('#recBadge'), true);
   await kp.click('#btnNewClass'); await wait(200); await kp.fill('.modal input', 'Kunde'); await kp.click('.modal footer button.primary'); await wait(400);
+  // schnell und ohne Korrektur „abgetippt“: soll als markierte Minute erscheinen
+  const kid_ = await kp.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.project.v1')).classes.find((c) => c.name === 'Kunde').id);
+  await kp.dblclick(`.cbox[data-id="${kid_}"]`); await wait(300);
+  await kp.evaluate(() => { const t = document.getElementById('edText'); const p = t.value.lastIndexOf('}'); t.focus(); t.setSelectionRange(p, p); });
+  await kp.keyboard.type('    // Dieser Kommentar wurde in einem Zug ohne jede Korrektur abgetippt, wie von einem zweiten Bildschirm.\n'.repeat(3), { delay: 3 }); await wait(1300);
   const kzip = await zipOf(kp);
   const kv = JSON.parse(await (await JSZip.loadAsync(fs.readFileSync(kzip))).file(/werkbank-verlauf\.json$/)[0].async('string'));
   check('ZIP: Kurs und verschlüsselter Verlauf', [kv.kurs, kv.kid, !!kv.teile[0].enc], ['EF Projektphase', keyFile.kid, true]);
   await tp.setInputFiles('#zipFiles', kzip); await wait(600);
   const kr = (await row()).find((r) => r[0].includes(path.basename(kzip)));
   check('Lehrerversion liest den Kurs-Verlauf', [kr[1], kr[2]], ['vorhanden', 'passt']);
+  check('Abtippen als markierte Minute', kr[7], '1');
+  await tp.click(`#tbl tbody tr:has-text("${path.basename(kzip)}")`); await wait(300);
+  await tp.click('#detail [data-mark="0"]'); await wait(300);
+  check('Klick auf die Markierung springt in die Zeitleiste', [(await tp.textContent('#detail .marks')).includes('fast ohne Löschen'), (await tp.textContent('#tlInfo')).includes('Kunde:'), await tp.$$eval('#stepList li.mk', (a) => a.length > 0)], [true, true, true]);
+  await tp.screenshot({ path: path.join(tmp, 'markiert.png'), fullPage: true }); console.log('Bildschirmfoto: ' + path.join(tmp, 'markiert.png'));
   // nächste Stunde auf einem Leihgerät: ZIP importieren übernimmt den Kurs-Code
   const lctx = await browser.newContext({ viewport: { width: 1360, height: 860 } });
   const lp = await lctx.newPage(); lp.on('pageerror', (e) => errs.push('leihgerät: ' + e.message));
