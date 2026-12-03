@@ -151,7 +151,7 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 
 ## Erledigt
 
-Pull Request #16 (Lehrerversion nur noch offline, noch nicht gemergt, 03.12.2026):
+Gemergt am 03.12.2026 (Pull Request #16, Lehrerversion nur noch offline):
 
 - `lehrer.html` und `tools/lehrer-einzeldatei.js` aus dem Repository entfernt, damit die Lehrerversion nicht über GitHub Pages erreichbar ist. Der Service Worker nennt sie nicht mehr (Zwischenspeicher `werkbank-v4`, alte Zwischenspeicher mit der Seite werden beim nächsten Start gelöscht).
 - Die Lehrerversion liegt offline im Projektordner: `lehrerversion/WebBJ-Lehrerversion.html` (fertige Einzeldatei, per Doppelklick) und `lehrerversion/quelle/` (Quelle `lehrer.html` und Bauskript `lehrer-einzeldatei.js <Pfad zum Repository>`). Neu: Sie merkt sich die zuletzt benutzte Adresse der Werkbank.
