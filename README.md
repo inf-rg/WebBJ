@@ -50,13 +50,9 @@ Klassen, Vererbung, abstrakte Klassen, Interfaces, `enum`, Arrays, Strings, `Arr
 
 ## Lehrerversion (Abgaben prüfen)
 
-`lehrer.html` (in der Werkbank nicht verlinkt; offline als Einzeldatei: `node tools/lehrer-einzeldatei.js`):
+Die Lehrerversion liegt bewusst **nicht** in diesem Repository und nicht online. Sie ist eine einzelne HTML-Datei, die die Lehrkraft offline auf dem Dienstgerät öffnet. Damit erzeugt sie einmal ihr Schlüsselpaar (der private Schlüssel liegt als passwortgeschützte Datei nur bei ihr), gibt zu Beginn einer Projektphase den Kurs-Code mit QR-Code aus und prüft die Abgabe-ZIPs: Verlauf entschlüsseln, gegen die `.java`-Dateien nachspielen, Kennzahlen und Zeitraffer. Sie bettet `verlauf.js`, `qr.js` und `lib/jszip.min.js` aus diesem Repository ein.
 
-1. **Schlüssel:** Einmal „Neues Schlüsselpaar erzeugen …“. Der private Schlüssel wird als passwortgeschützte Datei `werkbank-lehrerschluessel-XXXX-XXXX.json` gespeichert. Sie gehört aufs Dienstgerät, nicht ins Repository; ohne Datei und Passwort lassen sich die Verläufe nicht mehr öffnen.
-2. **Kurs-Code ausgeben:** Einmal zu Beginn einer Projektphase Kursnamen und Adresse der Werkbank eintragen; heraus kommt ein Link mit QR-Code (auch groß für den Beamer). Die Schüler scannen ihn einmal, danach zeichnen alle ihre Projekte auf und jede ZIP ist für dich verschlüsselt, auch nach dem Import auf einem anderen Gerät. Optional: statt der Adresse einen Projekt-Link einfügen, dann öffnet der Code zusätzlich eine Vorlage.
-3. **Abgaben prüfen:** ZIPs laden. Die Übersicht zeigt, ob ein Verlauf da ist, ob er sich entschlüsseln lässt und ob der nachgespielte Verlauf genau den abgegebenen Code ergibt; die Detailansicht zeigt Kennzahlen, die größten Einfügungen von außen und einen Zeitraffer über alle Stunden.
-
-Grenze: Die Schüler-App läuft auf dem Gerät des Schülers. Wer den öffentlichen Schlüssel aus dem Link nimmt, könnte einen erfundenen Verlauf verschlüsseln. Die Ergebnisse sind Anlass für ein Gespräch, kein Beweis. Hinweis: Wer die Werkbank schon als Web-App nutzt, muss `lehrer.html` beim ersten Mal eventuell einmal neu laden, bis der neue Service Worker aktiv ist.
+Grenze: Die Schüler-App läuft auf dem Gerät des Schülers. Wer den öffentlichen Schlüssel aus dem Kurs-Code nimmt, könnte einen erfundenen Verlauf verschlüsseln. Die Ergebnisse sind Anlass für ein Gespräch, kein Beweis.
 
 ## Auf Schul-iPads verteilen (MDM)
 
