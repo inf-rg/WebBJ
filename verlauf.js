@@ -1,5 +1,5 @@
 /* Java-Werkbank – Entstehungsverlauf für nachvollziehbare Abgaben (Stufe G).
-   Läuft in der Schüler-App (index.html), in der Lehrerversion (lehrer.html) und unter Node (Tests).
+   Läuft in der Schüler-App (index.html), in der Lehrerversion (offline, nicht im Repository) und unter Node (Tests).
 
    Aufzeichnung (37–39): Der Verlauf eines Projekts besteht aus Teilen. Ein Teil beginnt mit einem
    Ausgangszustand („base“, z. B. die Vorlage der Lehrkraft) und enthält danach kompakte Schritte:

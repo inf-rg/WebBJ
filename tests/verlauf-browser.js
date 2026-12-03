@@ -1,14 +1,19 @@
 // Browsertest für Stufe G: Aufgaben-Link der Lehrerversion, Aufzeichnung in der Schüler-App,
-// verschlüsselter Verlauf in der Abgabe-ZIP und Prüfung in lehrer.html.
-//   node tests/verlauf-browser.js
+// verschlüsselter Verlauf in der Abgabe-ZIP und Prüfung in der Lehrerversion.
+// Die Lehrerversion liegt nicht im Repository; ihren Pfad (Quelle lehrer.html) angeben:
+//   LEHRER_HTML=/pfad/zu/lehrer.html node tests/verlauf-browser.js
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 let pw; try { pw = require('playwright'); } catch (e) { console.log('Playwright ist nicht installiert – Test übersprungen.'); process.exit(0); }
 const JSZip = require('../lib/jszip.min.js');
 const { chromium, devices } = pw;
 const dir = path.join(__dirname, '..');
+const LEHRER = process.env.LEHRER_HTML;
+if (!LEHRER || !fs.existsSync(LEHRER)) { console.log('LEHRER_HTML ist nicht gesetzt (Lehrerversion liegt nicht im Repository) – Test übersprungen.'); process.exit(0); }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((req, res) => {
-  const p = path.join(dir, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html');
+  const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '');
+  if (rel === 'lehrer.html') { res.writeHead(200, { 'Content-Type': 'text/html' }); fs.createReadStream(LEHRER).pipe(res); return; }
+  const p = path.join(dir, rel || 'index.html');
   if (!p.startsWith(dir) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(res);
 });
@@ -26,7 +31,7 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---- Lehrerversion: Schlüssel erzeugen, Aufgaben-Link bauen
-  const tctx = await browser.newContext({ acceptDownloads: true });
+  const tctx = await browser.newContext({ acceptDownloads: true, serviceWorkers: 'block' });   // der Service Worker kennt die Lehrerversion nicht
   const tp = await tctx.newPage(); tp.on('pageerror', (e) => errs.push('lehrer: ' + e.message));
   await tp.goto(base + 'lehrer.html');
   check('Lehrerversion: ohne Schlüssel kein Aufgaben-Link', await tp.isDisabled('#btnTask'), true);
