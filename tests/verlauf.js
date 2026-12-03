@@ -121,6 +121,43 @@ function memStore() { const m = new Map(); return { getItem: (k) => m.has(k) ? m
   classes[0].code += 'x'; R4.sync();
   check('nach dem Beenden nichts mehr', R4.info().seg.ev.length, 2);
 
+  // ---- Markierte Minuten
+  const T0 = 6000000;
+  const mk = (ev) => ({ id: 'm', start: T0, why: 'neu', base: [{ id: 'k', name: 'K', pkg: '', code: '' }], ev });
+  const lang = 'x'.repeat(260);
+  let ms = V.marks(mk([
+    { k: 'e', c: 'k', p: 0, r: '', i: 'abc', t: 1000 },
+    { k: 'paste', c: 'k', n: 400, z: 10, o: 'extern', x: 'P'.repeat(400), t: 2000 },
+    { k: 'e', c: 'k', p: 3, r: '', i: 'P'.repeat(400), t: 2500 },                 // der eingefügte Text zählt nicht als getippt
+    { k: 'paste', c: 'k', n: 500, z: 10, o: 'intern', x: '', t: 3000 },             // intern: keine Markierung
+    { k: 'e', c: 'k', p: 0, r: '', i: 'I'.repeat(500), t: 3100 },
+    { k: 'e', c: 'k', p: 0, r: '', i: lang, t: 125000 },                            // Minute 2: 260 Zeichen ohne Löschen
+    { k: 'e', c: 'k', p: 0, r: '', i: lang, t: 185000 },                            // Minute 3: ebenso → ein Abschnitt
+    { k: 'e', c: 'k', p: 0, r: '', i: lang, x: 40, t: 245000 },                     // Minute 4: viel korrigiert
+    { k: 'e', c: 'k', p: 0, r: 'y'.repeat(300), i: '', t: 300000 },                 // gelöscht …
+    { k: 'e', c: 'k', p: 0, r: '', i: 'y'.repeat(300), t: 302000 },                 // … und rückgängig: kein Abtippen
+    { k: 'comp', ok: true, t: 900000 },
+  ]));
+  check('Markierte Minuten', ms.map((m) => [m.art, m.n, m.zeichen, m.minuten || 0, m.spaet || false]), [['extern', 2, 400, 0, false], ['abtippen', 6, 520, 2, false]]);
+  check('Abtippen: Zeitraum', [ms[1].t, ms[1].bis], [T0 + 125000, T0 + 185000]);
+  ms = V.marks(mk([{ k: 'e', c: 'k', p: 0, r: '', i: 'a', t: 0 }, { k: 'paste', c: 'k', n: 350, z: 5, o: 'extern', x: '', t: 900000 }]));
+  check('große Einfügung kurz vor Schluss', [ms.length, ms[0].spaet], [1, true]);
+  check('kleine Einfügung nicht markiert', V.marks(mk([{ k: 'paste', c: 'k', n: 299, z: 5, o: 'extern', x: '', t: 0 }])), []);
+
+  // ---- Zwischenstände vergleichen
+  const s1 = { id: 'A', start: 1, why: 'link', base: [{ id: 'k', name: 'K', pkg: '', code: '' }], ev: [{ k: 'sitzung', t: 0 }, { k: 'e', c: 'k', p: 0, r: '', i: 'ab', t: 10 }] };
+  const s1weiter = { ...s1, ev: [s1.ev[0], { ...s1.ev[1], i: 'abcd', t: 900 }, { k: 'comp', ok: true, t: 950 }] };
+  const s2 = { id: 'B', start: 5000, why: 'zip', base: [{ id: 'k', name: 'K', pkg: '', code: 'abcd' }], ev: [{ k: 'e', c: 'k', p: 4, r: '', i: '!', t: 3 }] };
+  check('gleiche Fassung', V.containsEarlier([s1], [s1]).ok, true);
+  check('im Browser weitergearbeitet (letzter Schritt gewachsen)', [V.containsEarlier([s1], [s1weiter]).ok, V.containsEarlier([s1], [s1weiter]).neueSchritte], [true, 1]);
+  check('aus der ZIP fortgesetzt', [V.containsEarlier([s1weiter], [s1weiter, s2]).ok, V.containsEarlier([s1weiter], [s1weiter, s2]).neueTeile], [true, 1]);
+  const umgeschrieben = { ...s1weiter, ev: [s1weiter.ev[0], { ...s1weiter.ev[1], i: 'XYcd' }, s1weiter.ev[2]] };
+  check('früherer Schritt umgeschrieben', V.containsEarlier([s1weiter, s2], [umgeschrieben, s2]).fehler, ['Teil 1, Schritt 2 wurde nachträglich verändert.']);
+  check('Verlauf neu begonnen', V.containsEarlier([s1], [s2]).fehler[0].startsWith('Der Verlauf beginnt anders'), true);
+  check('Schritte entfernt', V.containsEarlier([s1weiter], [s1]).fehler, ['In Teil 1 fehlen 1 Schritte der früheren Fassung.']);
+  check('Vorlage geändert', V.containsEarlier([s1], [{ ...s1, base: [{ id: 'k', name: 'K', pkg: '', code: 'mein Code' }] }]).fehler, ['Der Ausgangszustand von Teil 1 wurde verändert.']);
+  check('nicht geöffnet', V.containsEarlier([s1], [null]).ok, null);
+
   console.log(`\n${count - fails} von ${count} Prüfungen bestanden.`);
   process.exit(fails ? 1 : 0);
 })();
