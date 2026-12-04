@@ -60,6 +60,21 @@ const EIGEN = `public class Spiel {
   await page.selectOption('#cmpMin', '0'); await page.waitForTimeout(100);
   check('Grenze „allen“ zeigt mindestens so viele Paare', (await page.$$('#cmpTbl tbody tr')).length >= 1, true);
   if (process.env.SHOTS) { await page.selectOption('#cmpMin', '25'); await page.click('#cmpTbl tbody tr'); await page.waitForTimeout(100); await page.locator('#secCmp').screenshot({ path: process.env.SHOTS + '/vergleich.png' }); }
+  // Sammelimport (44.3): Sammel-ZIP mit ZIPs, Sammel-ZIP mit Projektordnern, gewählter Ordner
+  const rowsAfter = async (fn) => { await page.reload(); await page.waitForTimeout(300); await fn(); await page.waitForTimeout(900); return page.$$eval('#tbl tbody tr', (trs) => trs.map((t) => t.children[0].querySelector('b').textContent)); };
+  const sz = new JSZip(); for (const p of zips) sz.file('Abgabe ' + path.basename(p, '.zip') + '_1234_assignsubmission_file_/' + path.basename(p), fs.readFileSync(p));
+  const szPath = path.join(tmp, 'alle-abgaben.zip'); fs.writeFileSync(szPath, await sz.generateAsync({ type: 'nodebuffer' }));
+  check('Sammel-ZIP mit ZIPs: drei Abgaben', (await rowsAfter(() => page.setInputFiles('#zipFiles', szPath))).sort(), ['anna', 'ben', 'cem']);
+  check('Sammel-ZIP: Vergleich läuft mit', (await page.$$('#cmpTbl tbody tr')).length, 1);
+  const pz = new JSZip(); const dir = path.join(tmp, 'ordner');
+  for (const [name, code] of [['anna', ORIGINAL], ['ben', KOPIE], ['cem', EIGEN]]) {
+    pz.file(`kurs/${name}/Spiel.java`, code); pz.file(`kurs/${name}/package.bluej`, '#BlueJ package file\n');
+    fs.mkdirSync(path.join(dir, name), { recursive: true }); fs.writeFileSync(path.join(dir, name, 'Spiel.java'), code); fs.writeFileSync(path.join(dir, name, 'package.bluej'), '#BlueJ package file\n');
+  }
+  const pzPath = path.join(tmp, 'kurs.zip'); fs.writeFileSync(pzPath, await pz.generateAsync({ type: 'nodebuffer' }));
+  check('Sammel-ZIP mit Projektordnern: drei Abgaben', (await rowsAfter(() => page.setInputFiles('#zipFiles', pzPath))).sort(), ['anna', 'ben', 'cem']);
+  check('Ordner mit Projektordnern: drei Abgaben', (await rowsAfter(() => page.setInputFiles('#dirFiles', dir))).sort(), ['anna', 'ben', 'cem']);
+  check('Ordner: Vergleich findet anna/ben', (await page.$$('#cmpTbl tbody tr')).length, 1);
   check('keine Seitenfehler', errs, []);
   await browser.close();
   console.log(`\n${count - fails} von ${count} Prüfungen bestanden.`);
