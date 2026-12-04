@@ -158,6 +158,26 @@ function memStore() { const m = new Map(); return { getItem: (k) => m.has(k) ? m
   check('Vorlage geändert', V.containsEarlier([s1], [{ ...s1, base: [{ id: 'k', name: 'K', pkg: '', code: 'mein Code' }] }]).fehler, ['Der Ausgangszustand von Teil 1 wurde verändert.']);
   check('nicht geöffnet', V.containsEarlier([s1], [null]).ok, null);
 
+  // ---- Signaturen (44.5): Vorlage im Aufgaben-Link und Prüfbericht
+  {
+    const kp2 = await V.generateKeyPair();
+    const f2 = await V.protectPrivateKey(kp2, 'Lehrer-Passwort', { iter: 2000 });
+    const k2 = await V.unlockKeyFile(JSON.stringify(f2), 'Lehrer-Passwort');
+    const sig = await V.signTemplate(k2.signKey, 'Konto erweitern', 'dABC123');
+    check('Vorlage: Signatur gültig (auch mit frisch erzeugtem Schlüssel)', [await V.verifyTemplate(kp2.pub, 'Konto erweitern', 'dABC123', sig), await V.verifyTemplate(kp2.pub, 'Konto erweitern', 'dABC123', await V.signTemplate(kp2.signKey, 'Konto erweitern', 'dABC123'))], [true, true]);
+    check('Vorlage: anderer Aufgabenname, andere Daten, fremder Schlüssel', [await V.verifyTemplate(kp2.pub, 'Konto', 'dABC123', sig), await V.verifyTemplate(kp2.pub, 'Konto erweitern', 'dABC124', sig), await V.verifyTemplate(kp.pub, 'Konto erweitern', 'dABC123', sig), await V.verifyTemplate(kp2.pub, 'Konto erweitern', 'dABC123', 'kaputt')], [false, false, false, false]);
+    const rep = await V.signReport(k2, { format: 'webbj-pruefsitzung', abgaben: [{ name: 'Anna', notiz: 'ok' }] });
+    check('Bericht: signiert und prüfbar', [rep.kid, await V.verifyReport(rep), await V.verifyReport(JSON.parse(JSON.stringify(rep)))], [kp2.kid, true, true]);
+    check('Bericht: verändert fällt auf', [await V.verifyReport({ ...rep, abgaben: [{ name: 'Anna', notiz: 'anders' }] }), await V.verifyReport({ ...rep, schluessel: kp.pub })], [false, false]);
+    // Aufzeichnung merkt sich die signierte Vorlage im ersten Teil
+    const st = memStore(); let cls = [{ id: 'k', name: 'Konto', pkg: '', code: 'class Konto {}' }];
+    const rec = V.createRecorder({ storage: st, classes: () => cls });
+    rec.attach({ id: 'pv', name: 'Aufgabe', rec: { a: 'Konto erweitern', vs: { p: 'dABC123', s: sig } } }, 'link');
+    check('signierte Vorlage im Teil', rec.info().seg.vorlage, { p: 'dABC123', s: sig });
+    rec.attach({ id: 'pw', name: 'Ohne', rec: { a: '' } }, 'neu');
+    check('ohne Aufgaben-Link keine Vorlage', rec.info().seg.vorlage, undefined);
+  }
+
   console.log(`\n${count - fails} von ${count} Prüfungen bestanden.`);
   process.exit(fails ? 1 : 0);
 })();

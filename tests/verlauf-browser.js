@@ -53,6 +53,7 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   const lu = new URL(link);
   check('Aufgaben-Link', [lu.searchParams.get('abgabe'), lu.searchParams.get('a'), lu.searchParams.get('k'), lu.hash.startsWith('#p=')], ['1', 'Konto erweitern', pub, true]);
   check('QR-Code zum Aufgaben-Link', await tp.$$eval('#taskQr svg', (a) => a.length), 1);
+  check('Vorlage signiert (Parameter s)', /^[A-Za-z0-9_-]{60,}$/.test(lu.searchParams.get('s') || ''), true);
 
   // ---- Schüler-App: Link öffnen, tippen, einfügen, übersetzen, abgeben
   const sctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1360, height: 860 } });
@@ -113,6 +114,18 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   check('Zeitleiste: Ausgangszustand ist die Vorlage', await tp.textContent('#tlCode'), VORLAGE);
   const steps = await tp.$$eval('#stepList li', (l) => l.map((x) => x.textContent));
   check('Schrittliste enthält Korrekturen', steps.some((s) => /gleich wieder gelöscht|ersetzt durch|Zeichen gelöscht/.test(s)), true);
+  check('Vorlage signiert und Ausgangszustand stimmt (44.5)', det.includes('Die Vorlage ist von dir signiert'), true);
+  // Prüfsitzung mit Notiz speichern (44.2), signiert (44.5), wieder öffnen
+  await tp.fill('#notiz', 'Gespräch am Montag: KI-Hilfe angegeben.');
+  const [sdl] = await Promise.all([tp.waitForEvent('download'), tp.click('#btnSessSave')]);
+  const sessPath = path.join(tmp, 'sitzung.json'); await sdl.saveAs(sessPath);
+  const sess = JSON.parse(fs.readFileSync(sessPath, 'utf8'));
+  check('Prüfsitzung: signiert, mit Notiz und Prüfsumme', [!!sess.signatur, sess.kid, sess.abgaben[0].notiz, sess.abgaben[0].sha256.length > 40], [true, keyFile.kid, 'Gespräch am Montag: KI-Hilfe angegeben.', true]);
+  await tp.setInputFiles('#sessFile', sessPath); await wait(600);
+  check('Prüfsitzung geöffnet: Signatur gültig', (await tp.textContent('#sessBox')).includes('signiert mit Schlüssel ' + keyFile.kid + ' (dein geladener Schlüssel)'), true);
+  sess.abgaben[0].notiz = 'nachträglich geändert'; const sess2Path = path.join(tmp, 'sitzung2.json'); fs.writeFileSync(sess2Path, JSON.stringify(sess));
+  await tp.setInputFiles('#sessFile', sess2Path); await wait(600);
+  check('Prüfsitzung verändert: Signatur ungültig', (await tp.textContent('#sessBox')).includes('Signatur ungültig'), true);
   // außerhalb der Werkbank geändert
   zip.file('Konto erweitern/Konto.java', 'public class Konto { /* ganz anders */ }\n');
   const badPath = path.join(tmp, 'geaendert.zip'); fs.writeFileSync(badPath, await zip.generateAsync({ type: 'nodebuffer' }));
@@ -144,6 +157,10 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   check('falsches Passwort', [await tp2.textContent('#toast'), await tp2.isVisible('#formUnlock')], ['Das Passwort ist falsch (oder die Schlüsseldatei wurde verändert).', true]);
   await tp2.fill('#pwUnlock', 'sehr-geheim-1'); await tp2.click('#formUnlock button[type=submit]'); await wait(1500);
   check('mit Passwort entsperrt, Abgabe jetzt lesbar', (await tp2.$$eval('#tbl tbody tr td', (a) => a.map((x) => x.innerText.trim())))[1], 'vorhanden');
+  await tp2.click('#tbl tbody tr'); await wait(300);
+  check('Schlüsseldatei: Signatur der Vorlage geprüft', (await tp2.textContent('#detail')).includes('Die Vorlage ist von dir signiert'), true);
+  await tp2.setInputFiles('#sessFile', sessPath); await wait(600);
+  check('Notiz aus der Prüfsitzung übernommen', await tp2.inputValue('#notiz'), 'Gespräch am Montag: KI-Hilfe angegeben.');
 
   // ---- Weiterarbeiten auf einem anderen Gerät: ZIP importieren, dann wieder abgeben
   const octx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1360, height: 860 } });

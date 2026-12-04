@@ -2240,6 +2240,11 @@ async function openFromLink(task) {
   let p;
   try { p = await WBShare.decode(data); } catch (e) { toast('Projekt-Link: ' + e.message, true); return; }
   const fp = WBShare.fingerprint(data);
+  // Signierte Vorlage (44.5): Die Lehrerversion signiert Aufgabenname und Projektdaten
+  if (task && task.s && task.k) {
+    if (await WBVerlauf.verifyTemplate(task.k, task.a, data, task.s)) task.vs = { p: data, s: task.s };
+    else toast('Aufgaben-Link: Die Signatur der Lehrkraft passt nicht zur Vorlage. Der Link wurde verändert oder unvollständig kopiert – frage bei deiner Lehrkraft nach.', true);
+  }
   const mine = Object.values(readLib().projects).filter(q => q.src === fp).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
   const openCopy = () => { syncEditor(); save(); loadProject({ ...p, name: uniqueProjectName(task && task.a ? task.a : p.name), src: fp, ...(task ? { rec: recConfig(task), recWhy: 'link' } : courseKey() ? { recWhy: 'geteilt' } : {}) }); toast(`Projekt „${S.project.name}“ aus dem Link geöffnet und unter „Meine Projekte“ gespeichert.`); if (task) recStartNote(); };
   if (mine && mine.id === S.project.id) { toast(`Du arbeitest schon an „${mine.name}“ aus diesem Link.`); applyTask(task); return; }
@@ -2273,8 +2278,9 @@ async function taskFromUrl() {
   const u = new URL(location.href), q = u.searchParams;
   const course = q.has('kurs') && q.has('k');
   if (q.get('abgabe') !== '1' && !course) return null;
-  const t = { a: (q.get('a') || '').trim().slice(0, 120), k: (q.get('k') || '').trim(), kurs: (q.get('kurs') || '').trim().slice(0, 120), course: course && q.get('abgabe') !== '1' };
-  for (const n of ['abgabe', 'a', 'k', 'kurs']) q.delete(n);
+  const t = { a: (q.get('a') || '').trim().slice(0, 120), k: (q.get('k') || '').trim(), kurs: (q.get('kurs') || '').trim().slice(0, 120), course: course && q.get('abgabe') !== '1', s: (q.get('s') || '').trim() };
+  if (!t.s) delete t.s;
+  for (const n of ['abgabe', 'a', 'k', 'kurs', 's']) q.delete(n);
   history.replaceState(null, '', u.href);
   if (t.k) {
     try { await WBVerlauf.importPublic(t.k); t.kid = await WBVerlauf.kidOf(t.k); }
@@ -2284,7 +2290,7 @@ async function taskFromUrl() {
   else { const old = courseKey(); if (!old || old.k !== t.k) setCourseKey({ k: t.k, kid: t.kid, kurs: t.kurs || (old && old.kurs) || '' }); }
   return t;
 }
-function recConfig(t) { return { a: t.a || '', ...(t.k ? { k: t.k, kid: t.kid } : {}), ...(t.kurs ? { kurs: t.kurs } : {}) }; }
+function recConfig(t) { return { a: t.a || '', ...(t.k ? { k: t.k, kid: t.kid } : {}), ...(t.kurs ? { kurs: t.kurs } : {}), ...(t.vs ? { vs: t.vs } : {}) }; }
 function openCourse(t) {
   if (S.project.rec && !S.project.rec.off && S.project.rec.k !== t.k) { Object.assign(S.project.rec, { k: t.k, kid: t.kid, kurs: t.kurs }); save(); }
   if (!REC.active()) REC.enable(S.project, recConfig(t), S.project.rec ? 'an' : 'neu');

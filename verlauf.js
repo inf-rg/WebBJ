@@ -64,8 +64,26 @@ async function importPublic(pub) {
 async function generateKeyPair() {
   const kp = await subtle().generateKey(EC, true, ['deriveBits']);
   const pub = b64(await subtle().exportKey('raw', kp.publicKey));
-  return { pub, kid: await kidOf(pub), privateKey: kp.privateKey };
+  const signKey = await signKeyOf(new Uint8Array(await subtle().exportKey('pkcs8', kp.privateKey)));
+  return { pub, kid: await kidOf(pub), privateKey: kp.privateKey, signKey };
 }
+// Signaturen (44.5): derselbe P-256-Schlüssel signiert mit ECDSA-SHA-256 (Vorlage im Aufgaben-Link,
+// Prüfberichte). So bleibt es bei einem Schlüssel im Kurs-Code bzw. Aufgaben-Link.
+const ES = { name: 'ECDSA', namedCurve: 'P-256' }, ESH = { name: 'ECDSA', hash: 'SHA-256' };
+async function signKeyOf(pkcs8) { return subtle().importKey('pkcs8', pkcs8, ES, false, ['sign']); }
+async function sign(signKey, text) { return b64(await subtle().sign(ESH, signKey, enc(text))); }
+async function verify(pub, text, sig) {
+  try { const k = await subtle().importKey('raw', unb64(pub), ES, false, ['verify']); return await subtle().verify(ESH, k, unb64(sig), enc(text)); } catch (e) { return false; }
+}
+// Vorlage im Aufgaben-Link: signiert werden Aufgabenname und Projektdaten hinter #p=
+const VORLAGE_TAG = 'webbj-vorlage-v1';
+const templateText = (aufgabe, p) => VORLAGE_TAG + '\n' + String(aufgabe || '') + '\n' + String(p || '');
+const signTemplate = (signKey, aufgabe, p) => sign(signKey, templateText(aufgabe, p));
+const verifyTemplate = (pub, aufgabe, p, sig) => verify(pub, templateText(aufgabe, p), sig);
+// Prüfbericht: Objekt ohne das Feld „signatur“, mit sortierten Schlüsseln
+function canon(o) { if (Array.isArray(o)) return '[' + o.map(canon).join(',') + ']'; if (o && typeof o === 'object') return '{' + Object.keys(o).filter((k) => k !== 'signatur' && o[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + canon(o[k])).join(',') + '}'; return JSON.stringify(o); }
+async function signReport(key, obj) { const o = { ...obj, schluessel: key.pub, kid: key.kid }; o.signatur = await sign(key.signKey, 'webbj-bericht-v1\n' + canon(o)); return o; }
+async function verifyReport(obj) { if (!obj || !obj.signatur || !obj.schluessel) return false; return verify(obj.schluessel, 'webbj-bericht-v1\n' + canon(obj), obj.signatur); }
 async function pwKey(password, salt, iter, usage) {
   const base = await subtle().importKey('raw', enc(password), 'PBKDF2', false, ['deriveKey']);
   return subtle().deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, base, { name: 'AES-GCM', length: 256 }, false, [usage]);
@@ -89,8 +107,9 @@ async function unlockKeyFile(file, password) {
   try { pkcs8 = await subtle().decrypt({ name: 'AES-GCM', iv: unb64(f.iv), additionalData: enc(KEYFORMAT + '|' + f.pub) }, k, unb64(f.key)); }
   catch (e) { throw new Error('Das Passwort ist falsch (oder die Schlüsseldatei wurde verändert).'); }
   const privateKey = await subtle().importKey('pkcs8', pkcs8, EC, false, ['deriveBits']);
+  const signKey = await signKeyOf(new Uint8Array(pkcs8));
   const kid = await kidOf(f.pub);
-  return { pub: f.pub, kid, name: f.name || '', privateKey };
+  return { pub: f.pub, kid, name: f.name || '', privateKey, signKey };
 }
 async function aesKey(bits, salt, usage) {
   const hk = await subtle().importKey('raw', bits, 'HKDF', false, ['deriveKey']);
@@ -358,6 +377,8 @@ function createRecorder({ storage, now = () => Date.now(), classes, onWarn = () 
   function newSeg(why) {
     const base = snap();
     data.seg = { id: b64(rnd(6)), start: now(), why, base, ev: [] };
+    // signierte Vorlage aus dem Aufgaben-Link (44.5): Projektdaten und Signatur der Lehrkraft
+    if (why === 'link' && proj && proj.rec && proj.rec.vs) data.seg.vorlage = { p: proj.rec.vs.p, s: proj.rec.vs.s };
     cur = new Map(base.map((c) => [c.id, cloneCls(c)]));
   }
   function push(e) { e.t = Math.max(0, now() - data.seg.start); data.seg.ev.push(e); return e; }
@@ -470,6 +491,7 @@ function createRecorder({ storage, now = () => Date.now(), classes, onWarn = () 
 }
 
 root.WBVerlauf = { FILE, FORMAT, KEYFORMAT, ALG, WHY, b64, unb64, kidOf, importPublic, generateKeyPair, protectPrivateKey, unlockKeyFile, encryptFor, decryptWith,
+  sign, verify, signTemplate, verifyTemplate, signReport, verifyReport, canon,
   partHash, diff, replay, applyStep, asFiles, compareFiles, analyse, marks, lineage, containsEarlier, describe, parseFile, openFile, createRecorder, fp };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.WBVerlauf;
 })(typeof window !== 'undefined' ? window : globalThis);
