@@ -1967,7 +1967,7 @@ async function openFromLink(task) {
   try { p = await WBShare.decode(data); } catch (e) { toast('Projekt-Link: ' + e.message, true); return; }
   const fp = WBShare.fingerprint(data);
   const mine = Object.values(readLib().projects).filter(q => q.src === fp).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
-  const openCopy = () => { syncEditor(); save(); loadProject({ ...p, name: uniqueProjectName(task && task.a ? task.a : p.name), src: fp, ...(task ? { rec: recConfig(task), recWhy: 'link' } : {}) }); toast(`Projekt „${S.project.name}“ aus dem Link geöffnet und unter „Meine Projekte“ gespeichert.`); if (task) recStartNote(); };
+  const openCopy = () => { syncEditor(); save(); loadProject({ ...p, name: uniqueProjectName(task && task.a ? task.a : p.name), src: fp, ...(task ? { rec: recConfig(task), recWhy: 'link' } : courseKey() ? { recWhy: 'geteilt' } : {}) }); toast(`Projekt „${S.project.name}“ aus dem Link geöffnet und unter „Meine Projekte“ gespeichert.`); if (task) recStartNote(); };
   if (mine && mine.id === S.project.id) { toast(`Du arbeitest schon an „${mine.name}“ aus diesem Link.`); applyTask(task); return; }
   if (mine) {
     const when = mine.savedAt ? new Date(mine.savedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '';
@@ -2059,7 +2059,7 @@ function recDialog() {
   const nameOf = (id) => names.get(id) || 'Klasse';
   const ck = courseKey();
   const key = (r.k ? `<p><b>Verschlüsselt für die Lehrkraft</b> (Schlüssel ${esc(r.kid || '')}). In der ZIP kann nur sie den Verlauf öffnen. Hier siehst du ihn trotzdem vollständig.</p>` : '<p><b>Unverschlüsselt:</b> Dieses Projekt hat keinen Schlüssel der Lehrkraft. Der Verlauf liegt lesbar in der ZIP.</p>') +
-    (ck ? `<p><b>Kurs-Code${ck.kurs ? ` „${esc(ck.kurs)}“` : ''}:</b> gilt seit ${esc(fmtTime(ck.seit))} für alle Projekte in diesem Browser.</p>` : '');
+    (ck ? `<p><b>Kurs-Code${ck.kurs ? ` „${esc(ck.kurs)}“` : ''}:</b> gilt seit ${esc(fmtTime(ck.seit))} für alle Projekte in diesem Browser. Solange er gilt, lassen sich nur ZIP-Dateien mit Verlauf laden, keine einzelnen .java-Dateien.</p>` : '');
   wrap.innerHTML = (r.a ? `<p><b>Aufgabe:</b> ${esc(r.a)}</p>` : '') + (r.kurs && !ck ? `<p><b>Kurs:</b> ${esc(r.kurs)}</p>` : '') + key + what +
     `<table class="rectab"><tr><td>Beginn</td><td>${esc(fmtTime(seg.start))} (${esc(WBVerlauf.WHY[seg.why] || seg.why)})</td></tr>
     <tr><td>Sitzungen</td><td>${st.sitzungen}</td></tr><tr><td>Aktive Zeit</td><td>${esc(fmtDur(st.aktivMs))}</td></tr>
@@ -2420,7 +2420,11 @@ async function importZip(file) {
   const extra = {};
   if (vEntry) {
     try { const vf = WBVerlauf.parseFile(await vEntry.async('string')); extra.id = 'p' + newId(); REC.importFile(extra, vf); extra.recWhy = 'zip'; if (vf.schluessel && !courseKey()) { const kid = await WBVerlauf.kidOf(vf.schluessel); if (kid === vf.kid) { setCourseKey({ k: vf.schluessel, kid, kurs: vf.kurs || '' }); toast(`Der Kurs-Code${vf.kurs ? ` „${vf.kurs}“` : ''} aus der ZIP gilt jetzt auch in diesem Browser.`); } } }
-    catch (e) { toast('Der Verlauf in der ZIP konnte nicht gelesen werden: ' + e.message, true); }
+    catch (e) { if (courseKey()) { toast(`„${file.name}“ wurde nicht geladen: Der Verlauf in der ZIP ist beschädigt (${e.message}).`, true); return; } toast('Der Verlauf in der ZIP konnte nicht gelesen werden: ' + e.message, true); }
+  } else if (courseKey()) {
+    // Kurs-Code aktiv: nur ZIPs mit Entstehungsverlauf laden, sonst stünde fremder Code unbemerkt im Ausgangszustand
+    toast(`„${file.name}“ wurde nicht geladen: Solange der Kurs-Code gilt, lassen sich nur ZIP-Dateien laden, die die Werkbank mit Verlauf gespeichert hat.`, true);
+    return;
   }
   syncEditor(); save();
   loadProject({ name, classes, files, pkgs, notes, readme, readmePos, ...extra });
@@ -2434,6 +2438,7 @@ $('fileInput').addEventListener('change', async (ev) => {
   const media = all.filter(f => assetKind(f.name));
   if (media.length) await addAssetFiles(media);
   const files = all.filter(f => !/\.zip$/i.test(f.name) && !assetKind(f.name));
+  if (files.length && courseKey()) { toast(`${files.length === 1 ? `„${files[0].name}“ wurde` : `${files.length} Dateien wurden`} nicht importiert: Solange der Kurs-Code gilt, lassen sich keine einzelnen .java-Dateien laden. Code von außen kannst du im Editor einfügen – das wird im Verlauf vermerkt.`, true); return; }
   if (files.length) REC.note({ k: 'imp', o: 'datei', n: files.map(f => f.name) });
   let added = 0;
   for (const f of files) {

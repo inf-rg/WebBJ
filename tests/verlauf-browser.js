@@ -216,6 +216,29 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   check('Leihgerät: vorher keine Aufzeichnung', await lp.isVisible('#recBadge'), false);
   await lp.setInputFiles('#fileInput', kzip); await wait(800);
   check('Leihgerät: Kurs-Code aus der ZIP übernommen', [await lp.isVisible('#recBadge'), await lp.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.kursschluessel.v1')).kid)], [true, keyFile.kid]);
+  // Kurs-Code aktiv: ZIP ohne Verlauf und einzelne .java-Dateien werden abgewiesen
+  const toasts = () => lp.$$eval('.toast', (a) => a.map((x) => x.textContent).join(' | '));
+  const projName = () => lp.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.project.v1')).name);
+  const before = await projName();
+  await lp.setInputFiles('#fileInput', nvPath); await wait(800);
+  check('ZIP ohne Verlauf abgewiesen', [(await toasts()).includes('nur ZIP-Dateien laden, die die Werkbank mit Verlauf'), await projName()], [true, before]);
+  const javaPath = path.join(tmp, 'Fremd.java'); fs.writeFileSync(javaPath, 'public class Fremd { int x; }\n');
+  await lp.setInputFiles('#fileInput', javaPath); await wait(600);
+  check('.java-Datei abgewiesen', [(await toasts()).includes('keine einzelnen .java-Dateien'), await lp.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.project.v1')).classes.some((c) => c.name === 'Fremd'))], [true, false]);
+  // Projekt-Link ohne Aufgabe: lädt, der Verlauf vermerkt die Herkunft
+  await lp.evaluate((d) => { location.hash = 'p=' + d; }, data); await wait(1000);
+  const gp = await lp.evaluate(() => { const p = JSON.parse(localStorage.getItem('javawerkbank.project.v1')); return JSON.parse(localStorage.getItem('javawerkbank.verlauf.v1.' + p.id)).seg.why; });
+  check('Projekt-Link unter Kurs-Code: Herkunft „geteilt“', gp, 'geteilt');
+  const gzip = await zipOf(lp);
+  await tp.setInputFiles('#zipFiles', gzip); await wait(700);
+  await tp.click(`#tbl tbody tr:has-text("${path.basename(gzip)}")`); await wait(300);
+  check('Lehrerversion: Code aus einem Projekt-Link', (await tp.textContent('#detail')).includes('Code aus einem Projekt-Link'), true);
+  // ohne Kurs-Code bleiben .java-Importe erlaubt
+  const fctx = await browser.newContext({ viewport: { width: 1360, height: 860 } });
+  const fpg = await fctx.newPage(); fpg.on('pageerror', (e) => errs.push('frei: ' + e.message));
+  await fpg.goto(base + 'index.html'); await wait(400);
+  await fpg.setInputFiles('#fileInput', javaPath); await wait(600);
+  check('ohne Kurs-Code: .java-Import erlaubt', await fpg.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.project.v1')).classes.some((c) => c.name === 'Fremd')), true);
 
   // ---- Selbst eingeschaltet (ohne Schlüssel) und auf dem iPad
   const ictx = await browser.newContext({ ...devices['iPad (gen 7)'] });

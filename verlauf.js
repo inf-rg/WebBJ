@@ -310,7 +310,7 @@ function describe(e, nameOf = (id) => id) {
     default: return e.k;
   }
 }
-const WHY = { link: 'Aufgabe der Lehrkraft (Vorlage)', zip: 'aus einer ZIP-Datei fortgesetzt', kopie: 'Kopie eines aufgezeichneten Projekts', neu: 'selbst eingeschaltet', geloescht: 'nach dem Löschen des Verlaufs', an: 'wieder eingeschaltet' };
+const WHY = { link: 'Aufgabe der Lehrkraft (Vorlage)', zip: 'aus einer ZIP-Datei fortgesetzt', kopie: 'Kopie eines aufgezeichneten Projekts', neu: 'selbst eingeschaltet', geteilt: 'aus einem Projekt-Link geöffnet', geloescht: 'nach dem Löschen des Verlaufs', an: 'wieder eingeschaltet' };
 
 // ------------------------------------------------------------ Datei in der ZIP
 // Prüfsumme eines Teils so, wie er in der Datei steht: Jeder neue Teil trägt (verschlüsselt) die
