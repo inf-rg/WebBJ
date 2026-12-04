@@ -1381,7 +1381,7 @@ $('edDoc').addEventListener('keydown', (ev) => {
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'j') { ev.preventDefault(); setEdMode('src'); }
   else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') { ev.preventDefault(); compileAll(); }
 });
-function closeEditor() { syncEditor(); closeFind(false); closeCompletion(); S.editing = null; $('editorPane').hidden = true; renderDiagram(); }
+function closeEditor() { syncEditor(); closeFind(false); closeCompletion(); if (S.editing) REC.note({ k: 'zu', c: S.editing }); S.editing = null; $('editorPane').hidden = true; renderDiagram(); }
 function syncEditor() {
   if (!S.editing) return;
   const c = classById(S.editing); if (!c) return;
@@ -1418,7 +1418,10 @@ function gotoLineDialog() {
   openModal({ title: 'Gehe zu Zeile', body: form, actions: [{ label: 'Abbrechen' }, { label: 'Springen', primary: true, action: ok }] });
 }
 let edTimer = null;
-edText.addEventListener('input', () => {
+// Rückgängig/Wiederholen für den Verlauf eigens markieren (39.2)
+edText.addEventListener('beforeinput', (ev) => { if (ev.inputType === 'historyUndo' || ev.inputType === 'historyRedo') REC.undo(null, true); });
+edText.addEventListener('input', (ev) => {
+  if (ev.inputType === 'historyUndo' || ev.inputType === 'historyRedo') REC.undo(ev.inputType === 'historyRedo' ? 'redo' : 'undo');
   shiftBreakpoints(edPrev, edText.value); edPrev = edText.value;
   if (errLine) { errLine = 0; }
   if (cmpl.open) setTimeout(updateCompletion, 0);
@@ -2237,9 +2240,18 @@ async function openFromLink(task) {
   const data = WBShare.fromHash(location.hash);
   if (!data) { if (task && task.course) openCourse(task); else if (task) openTask(task); return; }
   history.replaceState(null, '', hereUrl());   // beim Neuladen nicht noch einmal fragen
+  return openTemplate(task, data);
+}
+// Projektdaten aus einem Link (oder aus einer Start-ZIP, 44.4) als neues Projekt öffnen
+async function openTemplate(task, data) {
   let p;
-  try { p = await WBShare.decode(data); } catch (e) { toast('Projekt-Link: ' + e.message, true); return; }
+  try { p = await WBShare.decode(data); } catch (e) { toast((task ? 'Aufgabe: ' : 'Projekt-Link: ') + e.message, true); return; }
   const fp = WBShare.fingerprint(data);
+  // Signierte Vorlage (44.5): Die Lehrerversion signiert Aufgabenname und Projektdaten
+  if (task && task.s && task.k) {
+    if (await WBVerlauf.verifyTemplate(task.k, task.a, data, task.s, task)) task.vs = { p: data, s: task.s };
+    else toast('Aufgaben-Link: Die Signatur der Lehrkraft passt nicht zur Vorlage. Der Link wurde verändert oder unvollständig kopiert – frage bei deiner Lehrkraft nach.', true);
+  }
   const mine = Object.values(readLib().projects).filter(q => q.src === fp).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
   const openCopy = () => { syncEditor(); save(); loadProject({ ...p, name: uniqueProjectName(task && task.a ? task.a : p.name), src: fp, ...(task ? { rec: recConfig(task), recWhy: 'link' } : courseKey() ? { recWhy: 'geteilt' } : {}) }); toast(`Projekt „${S.project.name}“ aus dem Link geöffnet und unter „Meine Projekte“ gespeichert.`); if (task) recStartNote(); };
   if (mine && mine.id === S.project.id) { toast(`Du arbeitest schon an „${mine.name}“ aus diesem Link.`); applyTask(task); return; }
@@ -2273,8 +2285,11 @@ async function taskFromUrl() {
   const u = new URL(location.href), q = u.searchParams;
   const course = q.has('kurs') && q.has('k');
   if (q.get('abgabe') !== '1' && !course) return null;
-  const t = { a: (q.get('a') || '').trim().slice(0, 120), k: (q.get('k') || '').trim(), kurs: (q.get('kurs') || '').trim().slice(0, 120), course: course && q.get('abgabe') !== '1' };
-  for (const n of ['abgabe', 'a', 'k', 'kurs']) q.delete(n);
+  const t = { a: (q.get('a') || '').trim().slice(0, 120), k: (q.get('k') || '').trim(), kurs: (q.get('kurs') || '').trim().slice(0, 120), course: course && q.get('abgabe') !== '1', s: (q.get('s') || '').trim(),
+    id: (q.get('id') || '').trim().slice(0, 60), frist: (q.get('frist') || '').trim() };
+  if (t.frist && isNaN(Date.parse(t.frist))) t.frist = '';
+  for (const n of ['s', 'id', 'frist']) if (!t[n]) delete t[n];
+  for (const n of ['abgabe', 'a', 'k', 'kurs', 's', 'id', 'frist']) q.delete(n);
   history.replaceState(null, '', u.href);
   if (t.k) {
     try { await WBVerlauf.importPublic(t.k); t.kid = await WBVerlauf.kidOf(t.k); }
@@ -2284,14 +2299,17 @@ async function taskFromUrl() {
   else { const old = courseKey(); if (!old || old.k !== t.k) setCourseKey({ k: t.k, kid: t.kid, kurs: t.kurs || (old && old.kurs) || '' }); }
   return t;
 }
-function recConfig(t) { return { a: t.a || '', ...(t.k ? { k: t.k, kid: t.kid } : {}), ...(t.kurs ? { kurs: t.kurs } : {}) }; }
+function recConfig(t) { return { a: t.a || '', ...(t.k ? { k: t.k, kid: t.kid } : {}), ...(t.kurs ? { kurs: t.kurs } : {}), ...(t.vs ? { vs: t.vs } : {}), ...(t.id ? { id: t.id } : {}), ...(t.frist ? { frist: t.frist } : {}) }; }
+// Abgabefrist (44.4)
+const fmtFrist = (f) => new Date(f).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fristVorbei = (r) => !!(r && r.frist && Date.now() > Date.parse(r.frist));
 function openCourse(t) {
   if (S.project.rec && !S.project.rec.off && S.project.rec.k !== t.k) { Object.assign(S.project.rec, { k: t.k, kid: t.kid, kurs: t.kurs }); save(); }
   if (!REC.active()) REC.enable(S.project, recConfig(t), S.project.rec ? 'an' : 'neu');
   save(); renderRecBadge();
   toastAction(`Kurs-Code${t.kurs ? ` „${t.kurs}“` : ''} gespeichert: Ab jetzt wird in allen Projekten in diesem Browser aufgezeichnet, wie dein Code entsteht, und der Verlauf in deinen ZIP-Dateien ist für die Lehrkraft verschlüsselt.`, 'Was wird gespeichert?', recDialog, 15000);
 }
-function recStartNote() { toastAction(`Für ${S.project.rec && S.project.rec.a ? `die Aufgabe „${S.project.rec.a}“` : 'dieses Projekt'} wird aufgezeichnet, wie dein Code entsteht.`, 'Was wird gespeichert?', recDialog, 12000); }
+function recStartNote() { const r = S.project.rec; toastAction(`Für ${r && r.a ? `die Aufgabe „${r.a}“` : 'dieses Projekt'} wird aufgezeichnet, wie dein Code entsteht.` + (r && r.frist ? ` Abgabe bis ${fmtFrist(r.frist)}.` : ''), 'Was wird gespeichert?', recDialog, 12000); }
 // Aufgabe ohne Vorlage oder für ein schon vorhandenes Projekt
 function applyTask(task) {
   if (!task) return;
@@ -2310,7 +2328,7 @@ function renderRecBadge() {
   const b = $('recBadge'); if (!b) return;
   const on = REC.active();
   b.hidden = !on;
-  if (on) b.title = 'Der Entstehungsverlauf wird aufgezeichnet' + (S.project.rec.k ? ' und für die Lehrkraft verschlüsselt' : '') + '. Antippen: ansehen, was gespeichert wird.';
+  if (on) b.title = 'Der Entstehungsverlauf wird aufgezeichnet' + (S.project.rec.k ? ' und für die Lehrkraft verschlüsselt' : '') + '.' + (S.project.rec.frist ? ` Abgabe bis ${fmtFrist(S.project.rec.frist)}.` : '') + ' Antippen: ansehen, was gespeichert wird.';
 }
 const fmtTime = (ms) => new Date(ms).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'medium' });
 const fmtDur = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
@@ -2334,7 +2352,7 @@ function recDialog() {
   const ck = courseKey();
   const key = (r.k ? `<p><b>Verschlüsselt für die Lehrkraft</b> (Schlüssel ${esc(r.kid || '')}). In der ZIP kann nur sie den Verlauf öffnen. Hier siehst du ihn trotzdem vollständig.</p>` : '<p><b>Unverschlüsselt:</b> Dieses Projekt hat keinen Schlüssel der Lehrkraft. Der Verlauf liegt lesbar in der ZIP.</p>') +
     (ck ? `<p><b>Kurs-Code${ck.kurs ? ` „${esc(ck.kurs)}“` : ''}:</b> gilt seit ${esc(fmtTime(ck.seit))} für alle Projekte in diesem Browser. Solange er gilt, lassen sich nur ZIP-Dateien mit Verlauf laden, keine einzelnen .java-Dateien.</p>` : '');
-  wrap.innerHTML = (r.a ? `<p><b>Aufgabe:</b> ${esc(r.a)}</p>` : '') + (r.kurs && !ck ? `<p><b>Kurs:</b> ${esc(r.kurs)}</p>` : '') + key + what +
+  wrap.innerHTML = (r.a ? `<p><b>Aufgabe:</b> ${esc(r.a)}${r.id ? ` (${esc(r.id)})` : ''}</p>` : '') + (r.frist ? `<p><b>Abgabe bis:</b> ${esc(fmtFrist(r.frist))}${fristVorbei(r) ? ' – <b>die Frist ist abgelaufen</b>' : ''}</p>` : '') + (r.kurs && !ck ? `<p><b>Kurs:</b> ${esc(r.kurs)}</p>` : '') + key + what +
     `<table class="rectab"><tr><td>Beginn</td><td>${esc(fmtTime(seg.start))} (${esc(WBVerlauf.WHY[seg.why] || seg.why)})</td></tr>
     <tr><td>Sitzungen</td><td>${st.sitzungen}</td></tr><tr><td>Aktive Zeit</td><td>${esc(fmtDur(st.aktivMs))}</td></tr>
     <tr><td>Geschrieben / gelöscht</td><td>${st.geschrieben} / ${st.geloescht} Zeichen</td></tr>
@@ -2622,6 +2640,7 @@ async function makeZip() {
   for (const c of S.project.classes) folder.file(`${pdir(c.pkg || '')}${c.name}.java`, c.code);
   for (const f of S.project.files || []) { const i = f.data.indexOf(','); folder.file(f.name, f.data.slice(i + 1), { base64: true }); }
   folder.file('package.bluej', packageBluej(''));
+  if (fristVorbei(S.project.rec) && REC.active()) toast(`Die Abgabefrist (${fmtFrist(S.project.rec.frist)}) ist abgelaufen. Die ZIP wird trotzdem gespeichert; deine Lehrkraft sieht, wann sie entstanden ist.`, true);
   try { const v = await REC.exportFile(); if (v) folder.file(WBVerlauf.FILE, v); }
   catch (e) { toast('Der Verlauf konnte nicht verschlüsselt werden: ' + e.message + ' Die ZIP enthält ihn deshalb nicht.', true); }
   for (const p of allPackages()) folder.file(pdir(p) + 'package.bluej', packageBluej(p));
@@ -2634,6 +2653,12 @@ async function importZip(file) {
   let zip;
   try { zip = await Z.loadAsync(file); } catch (e) { toast(`„${file.name}“ ist keine gültige ZIP-Datei.`, true); return; }
   const entries = Object.values(zip.files).filter(f => !f.dir && !/(^|\/)__MACOSX\//.test(f.name) && !/(^|\/)\./.test(f.name.split('/').pop()));
+  // Start-ZIP der Lehrkraft (44.4): Verlauf ohne Teile mit signierter Vorlage → wie ein Aufgaben-Link
+  const startEntry = entries.filter(f => f.name.split('/').pop() === WBVerlauf.FILE).sort((a, b) => a.name.length - b.name.length)[0];
+  if (startEntry) {
+    let vf = null; try { vf = WBVerlauf.parseFile(await startEntry.async('string')); } catch (e) { }
+    if (vf && !vf.teile.length && vf.start && vf.start.p) { await openStartZip(vf, file.name); return; }
+  }
   const javas = entries.filter(f => /\.java$/i.test(f.name));
   if (!javas.length) { toast(`In „${file.name}“ wurden keine .java-Dateien gefunden.`, true); return; }
   const dirOf = (n) => n.includes('/') ? n.slice(0, n.lastIndexOf('/') + 1) : '';
@@ -2706,6 +2731,16 @@ async function importZip(file) {
   if (!S.compiledOnce && classes.length) toast('Hinweis: Das Projekt enthält Fehler oder nicht unterstützte Java-Teile. Klicke auf „Übersetzen“, um sie zu sehen.', true);
 }
 
+async function openStartZip(vf, fileName) {
+  const t = { a: vf.aufgabe || '', kurs: vf.kurs || '', s: vf.start.s || '', id: vf.aufgabeId || '', frist: vf.frist || '' };
+  for (const n of ['s', 'id', 'frist']) if (!t[n]) delete t[n];
+  if (vf.schluessel) {
+    try { await WBVerlauf.importPublic(vf.schluessel); t.k = vf.schluessel; t.kid = await WBVerlauf.kidOf(vf.schluessel); }
+    catch (e) { toast(`Start-ZIP „${fileName}“: ` + e.message + ' Der Verlauf wird deshalb unverschlüsselt aufgezeichnet.', true); }
+    if (t.k) { const old = courseKey(); if (!old || old.k !== t.k) setCourseKey({ k: t.k, kid: t.kid, kurs: t.kurs || (old && old.kurs) || '' }); }
+  }
+  await openTemplate(t, vf.start.p);
+}
 $('fileInput').addEventListener('change', async (ev) => {
   const all = [...ev.target.files]; ev.target.value = '';
   for (const z of all.filter(f => /\.zip$/i.test(f.name))) await importZip(z);

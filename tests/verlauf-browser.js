@@ -53,6 +53,7 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   const lu = new URL(link);
   check('Aufgaben-Link', [lu.searchParams.get('abgabe'), lu.searchParams.get('a'), lu.searchParams.get('k'), lu.hash.startsWith('#p=')], ['1', 'Konto erweitern', pub, true]);
   check('QR-Code zum Aufgaben-Link', await tp.$$eval('#taskQr svg', (a) => a.length), 1);
+  check('Vorlage signiert (Parameter s)', /^[A-Za-z0-9_-]{60,}$/.test(lu.searchParams.get('s') || ''), true);
 
   // ---- Schüler-App: Link öffnen, tippen, einfügen, übersetzen, abgeben
   const sctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1360, height: 860 } });
@@ -112,7 +113,29 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   await tp.$eval('#tl', (e) => { e.value = '0'; e.dispatchEvent(new Event('input')); });
   check('Zeitleiste: Ausgangszustand ist die Vorlage', await tp.textContent('#tlCode'), VORLAGE);
   const steps = await tp.$$eval('#stepList li', (l) => l.map((x) => x.textContent));
-  check('Schrittliste enthält Korrekturen', steps.some((s) => /gleich wieder gelöscht|ersetzt durch|Zeichen gelöscht/.test(s)), true);
+  check('Schrittliste enthält Korrekturen', steps.some((s) => /gleich wieder gelöscht|ersetzt durch|Zeichen gelöscht|Rückgängig/.test(s)), true);
+  // Je Klasse (38.3), Diagramm (39.3/40.2/40.4), Herkunft im Code (38.4), Tempo (40.3)
+  const pc = await tp.$$eval('#detail table.pc tbody tr', (trs) => trs.map((t) => [...t.children].map((c) => c.textContent.trim())));
+  check('Je Klasse: Konto mit Einfügung von außen', pc.length === 1 && pc[0][0] === 'Konto' && /^74 /.test(pc[0][2]), true);
+  check('Diagramm: Balken und Übersetzungspunkte', await tp.evaluate(() => [document.querySelectorAll('#chart svg rect').length > 0, document.querySelectorAll('#chart svg circle').length >= 2]), [true, true]);
+  await tp.$eval('#tl', (e) => { e.value = e.max; e.dispatchEvent(new Event('input')); }); await wait(100);
+  check('Endstand: Einfügung von außen farbig markiert', await tp.evaluate(() => [...document.querySelectorAll('#tlCode .ox')].map((e) => e.textContent).join('').replace(/\s/g, '').length >= 40), true);
+  check('Tempo-Auswahl', await tp.$$eval('#tlSpeed option', (o) => o.map((x) => x.value)), ['0', '1', '10', '60']);
+  await tp.click('#chart svg rect'); await wait(100);
+  check('Klick ins Diagramm springt in der Zeitleiste', await tp.$eval('#tl', (e) => +e.value < +e.max), true);
+  if (process.env.SHOTS) await tp.locator('#detail').screenshot({ path: process.env.SHOTS + '/detail.png' });
+  check('Vorlage signiert und Ausgangszustand stimmt (44.5)', det.includes('Die Vorlage ist von dir signiert'), true);
+  // Prüfsitzung mit Notiz speichern (44.2), signiert (44.5), wieder öffnen
+  await tp.fill('#notiz', 'Gespräch am Montag: KI-Hilfe angegeben.');
+  const [sdl] = await Promise.all([tp.waitForEvent('download'), tp.click('#btnSessSave')]);
+  const sessPath = path.join(tmp, 'sitzung.json'); await sdl.saveAs(sessPath);
+  const sess = JSON.parse(fs.readFileSync(sessPath, 'utf8'));
+  check('Prüfsitzung: signiert, mit Notiz und Prüfsumme', [!!sess.signatur, sess.kid, sess.abgaben[0].notiz, sess.abgaben[0].sha256.length > 40], [true, keyFile.kid, 'Gespräch am Montag: KI-Hilfe angegeben.', true]);
+  await tp.setInputFiles('#sessFile', sessPath); await wait(600);
+  check('Prüfsitzung geöffnet: Signatur gültig', (await tp.textContent('#sessBox')).includes('signiert mit Schlüssel ' + keyFile.kid + ' (dein geladener Schlüssel)'), true);
+  sess.abgaben[0].notiz = 'nachträglich geändert'; const sess2Path = path.join(tmp, 'sitzung2.json'); fs.writeFileSync(sess2Path, JSON.stringify(sess));
+  await tp.setInputFiles('#sessFile', sess2Path); await wait(600);
+  check('Prüfsitzung verändert: Signatur ungültig', (await tp.textContent('#sessBox')).includes('Signatur ungültig'), true);
   // außerhalb der Werkbank geändert
   zip.file('Konto erweitern/Konto.java', 'public class Konto { /* ganz anders */ }\n');
   const badPath = path.join(tmp, 'geaendert.zip'); fs.writeFileSync(badPath, await zip.generateAsync({ type: 'nodebuffer' }));
@@ -144,6 +167,10 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   check('falsches Passwort', [await tp2.textContent('#toast'), await tp2.isVisible('#formUnlock')], ['Das Passwort ist falsch (oder die Schlüsseldatei wurde verändert).', true]);
   await tp2.fill('#pwUnlock', 'sehr-geheim-1'); await tp2.click('#formUnlock button[type=submit]'); await wait(1500);
   check('mit Passwort entsperrt, Abgabe jetzt lesbar', (await tp2.$$eval('#tbl tbody tr td', (a) => a.map((x) => x.innerText.trim())))[1], 'vorhanden');
+  await tp2.click('#tbl tbody tr'); await wait(300);
+  check('Schlüsseldatei: Signatur der Vorlage geprüft', (await tp2.textContent('#detail')).includes('Die Vorlage ist von dir signiert'), true);
+  await tp2.setInputFiles('#sessFile', sessPath); await wait(600);
+  check('Notiz aus der Prüfsitzung übernommen', await tp2.inputValue('#notiz'), 'Gespräch am Montag: KI-Hilfe angegeben.');
 
   // ---- Weiterarbeiten auf einem anderen Gerät: ZIP importieren, dann wieder abgeben
   const octx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1360, height: 860 } });
@@ -178,6 +205,48 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   check('fehlender früherer Teil fällt auf', (await tp.textContent('#detail')).includes('Ein früherer Teil fehlt'), true);
   await tp.setInputFiles('#cmpFile', zipPath); await wait(600);
   check('Vergleich mit früherer Fassung: nicht enthalten', (await tp.textContent('#cmpOut')).includes('nicht unverändert: Der Verlauf beginnt anders'), true);
+
+  // ---- Aufgaben-ID, Abgabefrist und Start-ZIP (44.4)
+  await tp.fill('#taskName', 'Konto erweitern'); await tp.fill('#taskLink', base + 'index.html#p=' + data);
+  await tp.fill('#taskId', 'bank-3'); await tp.fill('#taskFrist', '2026-01-01T10:00');
+  await tp.click('#btnTask');
+  const fl = new URL(await tp.inputValue('#taskUrl'));
+  check('Link mit Aufgaben-ID und Frist', [fl.searchParams.get('id'), /^2026-01-01T\d\d:00:00\.000Z$/.test(fl.searchParams.get('frist') || '')], ['bank-3', true]);
+  // Frist im Link verändert: Signatur passt nicht mehr
+  const fake = new URL(fl.href); fake.searchParams.set('frist', '2027-01-01T10:00:00.000Z');
+  const fxctx = await browser.newContext({ viewport: { width: 1360, height: 860 } });
+  const fxpg = await fxctx.newPage(); fxpg.on('pageerror', (e) => errs.push('frist: ' + e.message));
+  await fxpg.goto(fake.href); await wait(800);
+  check('veränderte Frist: Signatur passt nicht', [(await fxpg.$$eval('.toast', (a) => a.map((x) => x.textContent).join(' | '))).includes('Signatur der Lehrkraft passt nicht'), !!(await fxpg.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.project.v1')).rec.vs))], [true, false]);
+  await fxctx.close();
+  check('Start-ZIP erst mit Vorlage', await tp.isEnabled('#btnStartZip'), true);
+  const [sdl2] = await Promise.all([tp.waitForEvent('download'), tp.click('#btnStartZip')]);
+  const startPath = path.join(tmp, sdl2.suggestedFilename()); await sdl2.saveAs(startPath);
+  const sz = await JSZip.loadAsync(fs.readFileSync(startPath));
+  const sv = JSON.parse(await sz.file('Konto erweitern/werkbank-verlauf.json').async('string'));
+  check('Start-ZIP: Vorlage, Verlauf ohne Teile, signiert', [sdl2.suggestedFilename(), await sz.file('Konto erweitern/Konto.java').async('string'), sv.teile.length, sv.aufgabeId, !!sv.start.s, sv.schluessel === pub], ['Konto erweitern-bank-3-start.zip', VORLAGE, 0, 'bank-3', true, true]);
+  const zctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1360, height: 860 } });
+  const zp = await zctx.newPage(); zp.on('pageerror', (e) => errs.push('startzip: ' + e.message));
+  await zp.goto(base + 'index.html'); await wait(400);
+  await zp.setInputFiles('#fileInput', startPath); await wait(900);
+  const zr = await zp.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.project.v1')));
+  check('Start-ZIP in der Schüler-App: Aufgabe mit signierter Vorlage', [await zp.isVisible('#recBadge'), zr.name, zr.rec.id, zr.rec.frist === sv.frist, !!zr.rec.vs, zr.rec.kid], [true, 'Konto erweitern', 'bank-3', true, true, keyFile.kid]);
+  check('Kurs-Schlüssel aus der Start-ZIP übernommen', await zp.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.kursschluessel.v1')).kid), keyFile.kid);
+  await zp.dblclick(`.cbox[data-id="${zr.classes[0].id}"]`); await wait(300);
+  await zp.evaluate(() => { const t = document.getElementById('edText'); const p = t.value.indexOf('\n\n') + 1; t.focus(); t.setSelectionRange(p, p); });
+  await zp.keyboard.type('    private int zinsen;\n', { delay: 10 }); await wait(1200);
+  const lateZip = await zipOf(zp);
+  check('Abgabe nach der Frist: Hinweis beim Speichern', (await zp.$$eval('.toast', (a) => a.map((x) => x.textContent).join(' | '))).includes('Abgabefrist'), true);
+  const lv = JSON.parse(await (await JSZip.loadAsync(fs.readFileSync(lateZip))).file(/werkbank-verlauf\.json$/)[0].async('string'));
+  check('Abgabe-ZIP: Aufgaben-ID und Frist', [lv.aufgabeId, lv.frist === sv.frist, lv.teile.length], ['bank-3', true, 1]);
+  await tp.setInputFiles('#zipFiles', lateZip); await wait(700);
+  const lr = (await row()).find((r) => r[0].includes(path.basename(lateZip)));
+  check('Übersicht: Aufgaben-ID und „nach Frist“', [lr[0].includes('Aufgabe bank-3'), lr[0].includes('nach Frist'), lr[2]], [true, true, 'passt']);
+  await tp.click(`#tbl tbody tr:has-text("${path.basename(lateZip)}")`); await wait(300);
+  const ld = await tp.textContent('#detail');
+  check('Detail: Frist überschritten, Vorlage mit ID und Frist signiert', [ld.includes('Nach der Abgabefrist'), ld.includes('Die Vorlage ist von dir signiert'), ld.includes('ID bank-3')], [true, true, true]);
+  await zctx.close();
+  await tp.fill('#taskId', ''); await tp.fill('#taskFrist', '');
 
   // ---- Kurs-Code: einmal scannen, danach zeichnen alle Projekte verschlüsselt auf
   await tp.fill('#taskName', 'EF Projektphase'); await tp.fill('#taskLink', ''); await tp.click('#btnTask');
@@ -234,11 +303,11 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   await tp.click(`#tbl tbody tr:has-text("${path.basename(gzip)}")`); await wait(300);
   check('Lehrerversion: Code aus einem Projekt-Link', (await tp.textContent('#detail')).includes('Code aus einem Projekt-Link'), true);
   // ohne Kurs-Code bleiben .java-Importe erlaubt
-  const fctx = await browser.newContext({ viewport: { width: 1360, height: 860 } });
-  const fpg = await fctx.newPage(); fpg.on('pageerror', (e) => errs.push('frei: ' + e.message));
-  await fpg.goto(base + 'index.html'); await wait(400);
-  await fpg.setInputFiles('#fileInput', javaPath); await wait(600);
-  check('ohne Kurs-Code: .java-Import erlaubt', await fpg.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.project.v1')).classes.some((c) => c.name === 'Fremd')), true);
+  const frctx = await browser.newContext({ viewport: { width: 1360, height: 860 } });
+  const frpg = await frctx.newPage(); frpg.on('pageerror', (e) => errs.push('frei: ' + e.message));
+  await frpg.goto(base + 'index.html'); await wait(400);
+  await frpg.setInputFiles('#fileInput', javaPath); await wait(600);
+  check('ohne Kurs-Code: .java-Import erlaubt', await frpg.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.project.v1')).classes.some((c) => c.name === 'Fremd')), true);
 
   // ---- Selbst eingeschaltet (ohne Schlüssel) und auf dem iPad
   const ictx = await browser.newContext({ ...devices['iPad (gen 7)'] });
