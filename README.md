@@ -51,7 +51,7 @@ Klassen, Vererbung, abstrakte Klassen, Interfaces, `enum`, Arrays, Strings, `Arr
 
 ## Lehrerversion (Abgaben prüfen)
 
-Die Lehrerversion liegt bewusst **nicht** in diesem Repository und nicht online. Sie ist eine einzelne HTML-Datei, die die Lehrkraft offline auf dem Dienstgerät öffnet. Damit erzeugt sie einmal ihr Schlüsselpaar (der private Schlüssel liegt als passwortgeschützte Datei nur bei ihr), gibt zu Beginn einer Projektphase den Kurs-Code mit QR-Code aus und prüft die Abgabe-ZIPs: Verlauf entschlüsseln, gegen die `.java`-Dateien nachspielen, Kennzahlen und Zeitraffer. Sie bettet `verlauf.js`, `qr.js` und `lib/jszip.min.js` aus diesem Repository ein.
+Die Lehrerversion liegt bewusst **nicht** in diesem Repository und nicht online. Sie ist eine einzelne HTML-Datei, die die Lehrkraft offline auf dem Dienstgerät öffnet. Damit erzeugt sie einmal ihr Schlüsselpaar (der private Schlüssel liegt als passwortgeschützte Datei nur bei ihr), gibt zu Beginn einer Projektphase den Kurs-Code mit QR-Code aus und prüft die Abgabe-ZIPs: Verlauf entschlüsseln, gegen die `.java`-Dateien nachspielen, Kennzahlen und Zeitraffer, dazu alle Abgaben untereinander vergleichen (gleiche Programmstruktur trotz Umbenennen und Umformatieren). Sie bettet `verlauf.js`, `vergleich.js`, `interp.js` (Lexer), `qr.js` und `lib/jszip.min.js` aus diesem Repository ein.
 
 Grenze: Die Schüler-App läuft auf dem Gerät des Schülers. Wer den öffentlichen Schlüssel aus dem Kurs-Code nimmt, könnte einen erfundenen Verlauf verschlüsseln. Die Ergebnisse sind Anlass für ein Gespräch, kein Beweis.
 
@@ -116,6 +116,9 @@ Der automatische Test `tests/ipad.js` emuliert ein iPad in Chromium. Auf echten 
 | `tests/stufe-e.js` | Browsertest für Zurücksetzen, Link, QR-Code, Drucken, Klassen übernehmen, Tabs und Trennlinie (Playwright): `node tests/stufe-e.js` |
 | `tests/junit.js` | Unit-Tests im Interpreter (Zusicherungen, Testlauf, `import static`, `.class`): `node tests/junit.js` |
 | `tests/junit-browser.js` | Unit-Tests und Klassenvorlage in der Oberfläche mit Maus und im emulierten iPad (Playwright): `node tests/junit-browser.js` |
+| `vergleich.js` | Abgabenvergleich für die Lehrerversion (Tokens, Winnowing); in der Schüler-App nicht eingebunden |
+| `tests/vergleich.js` | Abgabenvergleich ohne Browser: `node tests/vergleich.js` |
+| `tests/vergleich-browser.js` | Abgabenvergleich in der Lehrerversion: `LEHRER_HTML=<Pfad> node tests/vergleich-browser.js` |
 | `tests/qr.js` | QR-Codes aller Größen mit dem unabhängigen Decoder jsQR einlesen (`npm i jsqr`): `node tests/qr.js` |
 | `lib/jszip.min.js` | [JSZip](https://stuk.github.io/jszip/) 3.10.1 für ZIP-Dateien (MIT-Lizenz) |
 
