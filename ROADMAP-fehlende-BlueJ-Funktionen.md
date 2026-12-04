@@ -11,7 +11,7 @@ Klassendiagramm mit automatischen Pfeilen, Editor mit Zeilennummern, Hervorhebun
 
 **Hinweis:** Die Lehrerversion liegt seit Pull Request #16 nicht mehr im Repository, sondern nur offline im Projektordner (`lehrerversion/`).
 
-**Noch offen in Kürze:** 7 JUnit, der Rest von Stufe G (vor allem 42 Abgabenvergleich, die signierte Vorlage aus 44.5 und der Ausbau der Prüfansicht 40) und die Prüfungen aus Stufe F, die nur auf echten Geräten gehen.
+**Noch offen in Kürze:** 7 JUnit, 45 schlankere Vorlage für neue Klassen, der Rest von Stufe G (vor allem 42 Abgabenvergleich, die signierte Vorlage aus 44.5 und der Ausbau der Prüfansicht 40) und die Prüfungen aus Stufe F, die nur auf echten Geräten gehen.
 
 ## Der wichtigste Umbau vorab
 
@@ -44,6 +44,28 @@ Erledigt (Punkt 1, siehe unten): Der Interpreter kann jetzt **pausieren und weit
 ## Stufe B: Editor und Diagramm auf BlueJ-Niveau
 
 Erledigt (Punkte 12 bis 14, siehe unten).
+
+Neu und noch offen (Carsten, 04.12.2026, noch nicht umsetzen, nur vorgemerkt):
+
+45. **Schlankere Vorlage für neue Klassen** (S, ★★★) – „+ Neue Klasse“ soll für eine normale Klasse genau diese Vorlage einsetzen, mit dem eingegebenen Klassennamen an Stelle von `test` (hier am Beispiel der Klasse `test`). Anders als bisher (`template0` in `app.js`) also kein Beispielattribut `private int x;`, ein leerer Konstruktor und keine `beispielMethode`. Die Vorlagen für Interface, abstrakte Klasse usw. bleiben vorerst wie sie sind.
+
+```java
+/**
+ * Beschreibe hier die Klasse test.
+ *
+ * @author (dein Name)
+ */
+public class test {
+    // Attribute
+    
+    /**
+     * Konstruktor für Objekte der Klasse test.
+     */
+    public test() {
+       
+    }
+}
+```
 
 ## Stufe C: Grafik und interaktive Programme (APLU)
 
@@ -148,6 +170,7 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 3. ~~**3 Debugger** mit 32.4~~ (erledigt, Pull Request #12).
 4. ~~**5 und 6**~~, ~~Stufe B (12 bis 14)~~, ~~Stufe C (16 bis 19)~~, ~~Stufe D (20 bis 24)~~ und ~~Stufe F (29 bis 36)~~ (erledigt).
 5. **7 JUnit**.
+   Klein und jederzeit einschiebbar: **45** schlankere Vorlage für neue Klassen.
 6. ~~**25 Projekt per Link teilen**, 26 und 27~~ sowie ~~30.6 und 34.5~~ (erledigt, Pull Request #14).
 7. **Stufe G**: Grundgerüst mit Verschlüsselung gemergt (Pull Request #15), markierte Minuten (40.2) und Zwischenstände (41.4) ergänzt. Als Nächstes 42 (Abgabenvergleich) und die signierte Vorlage aus 44.5, dann der Ausbau der Prüfansicht (40.2, 40.3).
 
