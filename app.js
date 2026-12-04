@@ -1381,7 +1381,7 @@ $('edDoc').addEventListener('keydown', (ev) => {
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'j') { ev.preventDefault(); setEdMode('src'); }
   else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') { ev.preventDefault(); compileAll(); }
 });
-function closeEditor() { syncEditor(); closeFind(false); closeCompletion(); S.editing = null; $('editorPane').hidden = true; renderDiagram(); }
+function closeEditor() { syncEditor(); closeFind(false); closeCompletion(); if (S.editing) REC.note({ k: 'zu', c: S.editing }); S.editing = null; $('editorPane').hidden = true; renderDiagram(); }
 function syncEditor() {
   if (!S.editing) return;
   const c = classById(S.editing); if (!c) return;
@@ -1418,7 +1418,10 @@ function gotoLineDialog() {
   openModal({ title: 'Gehe zu Zeile', body: form, actions: [{ label: 'Abbrechen' }, { label: 'Springen', primary: true, action: ok }] });
 }
 let edTimer = null;
-edText.addEventListener('input', () => {
+// Rückgängig/Wiederholen für den Verlauf eigens markieren (39.2)
+edText.addEventListener('beforeinput', (ev) => { if (ev.inputType === 'historyUndo' || ev.inputType === 'historyRedo') REC.undo(null, true); });
+edText.addEventListener('input', (ev) => {
+  if (ev.inputType === 'historyUndo' || ev.inputType === 'historyRedo') REC.undo(ev.inputType === 'historyRedo' ? 'redo' : 'undo');
   shiftBreakpoints(edPrev, edText.value); edPrev = edText.value;
   if (errLine) { errLine = 0; }
   if (cmpl.open) setTimeout(updateCompletion, 0);

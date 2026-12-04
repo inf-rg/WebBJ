@@ -178,6 +178,40 @@ function memStore() { const m = new Map(); return { getItem: (k) => m.has(k) ? m
     check('ohne Aufgaben-Link keine Vorlage', rec.info().seg.vorlage, undefined);
   }
 
+  // ---- Herkunft je Zeichen (38.4), Kennzahlen je Klasse (38.3), Verlauf über die Zeit (39.3/40.2), Rückgängig (39.2)
+  {
+    const segA = { id: 'O', start: 0, why: 'link', base: [{ id: 'k', name: 'Konto', pkg: '', code: 'class Konto {\n}' }], ev: [
+      { k: 'e', c: 'k', p: 14, r: '', i: 'int a;\n', t: 1000 },
+      { k: 'paste', c: 'k', o: 'extern', n: 13, z: 1, x: 'void f() { }\n', t: 61000 },
+      { k: 'e', c: 'k', p: 21, r: '', i: 'void f() { }\n', t: 61100 },
+      { k: 'paste', c: 'k', o: 'intern', n: 7, z: 1, x: 'int a;\n', t: 62000 },
+      { k: 'e', c: 'k', p: 34, r: '', i: 'int a;\n', t: 62100 },
+      { k: 'comp', ok: false, f: 'x', t: 63000 },
+      { k: 'e', c: 'k', p: 34, r: 'int a;\n', i: '', t: 64000 },
+      { k: 'e', c: 'k', p: 34, r: '', i: 'int a;\n', t: 64500, u: 'undo' },
+      { k: 'imp', o: 'datei', n: ['Fremd'], t: 400000 },
+      { k: 'neu', c: 'f', n: 'Fremd', pkg: '', code: 'class Fremd {}', t: 400001 },
+      { k: 'comp', ok: true, t: 400500 },
+    ] };
+    const o = V.origins([segA]);
+    const k = o.get('k');
+    check('Herkunft: Vorlage, geschrieben, von außen, intern', [k.o.slice(0, 14).every((x) => x === 'v'), k.o.slice(14, 21).every((x) => x === ''), k.o.slice(21, 34).every((x) => x === 'x'), k.o.slice(34, 41).every((x) => x === ''), k.o.length === k.code.length], [true, true, true, true, true]);
+    check('Herkunft: importierte Klasse von außen', o.get('f').o.every((x) => x === 'x'), true);
+    check('Herkunft zu einem Zwischenstand', V.origins([segA], { si: 0, n: 5 }).get('k').o.slice(34, 41).every((x) => x === 'i'), true);
+    const pc = V.perClass([segA]);
+    check('je Klasse', pc.map((r) => [r.name, r.zeichen, r.extern, r.vorlage, r.groesster]), [['Fremd', 14, 14, 0, 0], ['Konto', k.code.length, 13, 15, 13]]);
+    const tl = V.timeline([segA]);
+    check('Verlauf über die Zeit: Minuten, Pause, Fehler', [tl.length, tl[1].extern, tl[1].neu, tl[1].fehler, tl[2].pause > 120000, tl[2].ok], [3, 13, 0, 1, true, 1]);
+    check('Rückgängig zählt nicht als geschrieben', [V.analyse([segA]).rueckgaengig, V.describe(segA.ev[7], () => 'Konto')], [1, 'Konto: Rückgängig (7 Zeichen eingesetzt)']);
+    // Aufzeichnung: Rückgängig wird markiert und nicht mit Tippen zusammengefasst
+    const st = memStore(); let code = 'class A {}';
+    const rec = V.createRecorder({ storage: st, classes: () => [{ id: 'a', name: 'A', pkg: '', code }] });
+    rec.attach({ id: 'pu', name: 'U', rec: { a: '' } }, 'neu');
+    code = 'class A {x}'; rec.undo(null, true); code = 'class A {}'; rec.undo('undo');
+    const ev = rec.info().seg.ev.filter((e) => e.k === 'e');
+    check('Rückgängig im Verlauf markiert', ev.map((e) => [e.i, e.r, e.u || '']), [['x', '', ''], ['', 'x', 'undo']]);
+  }
+
   console.log(`\n${count - fails} von ${count} Prüfungen bestanden.`);
   process.exit(fails ? 1 : 0);
 })();
