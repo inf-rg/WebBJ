@@ -1,17 +1,17 @@
 # Java-Werkbank: Was im Vergleich zu BlueJ noch fehlt
 
-Stand: 03.12.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F), #12 (Debugger, Punkt 3 und 32.4) und #14 (2.3 Zurücksetzen, Rest von Stufe E und F) sowie #15 (Stufe G: Grundgerüst mit verschlüsseltem Verlauf und Kurs-Code) und den Pull Requests zu markierten Minuten und Zwischenständen (#17: 40.2, 41.4) und zum Laden nur mit Verlauf (41.5) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
+Stand: 04.12.2026, nach den Pull Requests #9 (Stufe B), #10 (Stufe F), #12 (Debugger, Punkt 3 und 32.4) und #14 (2.3 Zurücksetzen, Rest von Stufe E und F) sowie #15 (Stufe G: Grundgerüst mit verschlüsseltem Verlauf und Kurs-Code) und den Pull Requests zu markierten Minuten und Zwischenständen (#17: 40.2, 41.4) und zum Laden nur mit Verlauf (41.5) sowie Pull Request #20 (7 Unit-Tests, 45 schlankere Klassenvorlage) im Repository inf-rg/WebBJ (erledigte Punkte stehen unten unter „Erledigt“; die Nummern bleiben gleich). Grundlage: Quelltext der Java-Werkbank (interp.js, app.js, aplu.js, gfx.js, swing.js, touch.js u. a.) verglichen mit dem Funktionsumfang von BlueJ 5 (Greenfoot und Stride ausgeklammert).
 
 **Aufwand:** S = eine kurze Sitzung · M = ein bis zwei Sitzungen · L = mehrere Sitzungen · XL = größeres Vorhaben über viele Sitzungen.
 **Nutzen:** ★★★ fast jede Unterrichtsstunde · ★★ regelmäßig · ★ gelegentlich / Oberstufe.
 
 ## Was schon gut abgedeckt ist
 
-Klassendiagramm mit automatischen Pfeilen, Editor mit Zeilennummern, Hervorhebung, Einrücken und deutschen Fehlermeldungen, Objektleiste (Methoden aufrufen, auch geerbte, Inspizieren, Klassenvariablen), Direkteingabe (Codepad) mit Verlauf, Ergebnis auf die Objektleiste legen, Generics-Syntax, `enum`, Ausnahmen, `printf`/`String.format`, `ArrayList`/`HashMap`/`HashSet`/`TreeMap`/`LinkedList`, Speichern im Browser, ZIP-Austausch mit echtem BlueJ, APLU-Turtle/GPanel mit Maus, Tastatur, Bildern und Klängen, Terminalfenster, innere/anonyme Klassen und Lambdas, Pakete, Swing, Editor mit Bereichsfärbung, Dokumentationsansicht und Codevervollständigung, Bedienung auf Schüler-iPads und Web-App für den Home-Bildschirm, Debugger mit Haltepunkten, Schritten, Aufrufliste und Variablen, aufgezeichneter Entstehungsverlauf mit Verschlüsselung für die Lehrkraft und Lehrerversion zum Prüfen.
+Klassendiagramm mit automatischen Pfeilen, Editor mit Zeilennummern, Hervorhebung, Einrücken und deutschen Fehlermeldungen, Objektleiste (Methoden aufrufen, auch geerbte, Inspizieren, Klassenvariablen), Direkteingabe (Codepad) mit Verlauf, Ergebnis auf die Objektleiste legen, Generics-Syntax, `enum`, Ausnahmen, `printf`/`String.format`, `ArrayList`/`HashMap`/`HashSet`/`TreeMap`/`LinkedList`, Speichern im Browser, ZIP-Austausch mit echtem BlueJ, APLU-Turtle/GPanel mit Maus, Tastatur, Bildern und Klängen, Terminalfenster, innere/anonyme Klassen und Lambdas, Pakete, Swing, Editor mit Bereichsfärbung, Dokumentationsansicht und Codevervollständigung, Bedienung auf Schüler-iPads und Web-App für den Home-Bildschirm, Debugger mit Haltepunkten, Schritten, Aufrufliste und Variablen, Unit-Tests mit JUnit wie in BlueJ, aufgezeichneter Entstehungsverlauf mit Verschlüsselung für die Lehrkraft und Lehrerversion zum Prüfen.
 
 **Hinweis:** Die Lehrerversion liegt seit Pull Request #16 nicht mehr im Repository, sondern nur offline im Projektordner (`lehrerversion/`).
 
-**Noch offen in Kürze:** 7 JUnit, 45 schlankere Vorlage für neue Klassen, der Rest von Stufe G (vor allem 42 Abgabenvergleich, die signierte Vorlage aus 44.5 und der Ausbau der Prüfansicht 40) und die Prüfungen aus Stufe F, die nur auf echten Geräten gehen.
+**Noch offen in Kürze:** der Rest von Stufe G (vor allem 42 Abgabenvergleich, die signierte Vorlage aus 44.5 und der Ausbau der Prüfansicht 40) und die Prüfungen aus Stufe F, die nur auf echten Geräten gehen.
 
 ## Der wichtigste Umbau vorab
 
@@ -34,38 +34,13 @@ Erledigt (Punkt 1, siehe unten): Der Interpreter kann jetzt **pausieren und weit
 
 6. ~~**Lambdas und Methodenreferenzen**~~ (erledigt, siehe unten)
 
-7. **Unit-Tests (JUnit) wie in BlueJ** (L, ★★, besonders Oberstufe)
-   1. Testklassen erkennen (`@Test`, `assertEquals`, `assertTrue`, `assertNull` …) und im Diagramm grün darstellen.
-   2. „Alle Tests ausführen“ mit Ergebnisfenster (grün/rot, Meldung, Zeile).
-   3. Testklasse zu einer Klasse anlegen (Rechtsklick „Testklasse erzeugen“).
-   4. `@BeforeEach`/`setUp` und „Objektleiste → Testfixture“ bzw. „Testfixture → Objektleiste“.
-   5. „Testmethode aufzeichnen“: Aufrufe auf der Objektleiste werden zu Testcode.
+7. ~~**Unit-Tests (JUnit) wie in BlueJ**~~ (erledigt mit Pull Request #20, siehe unten)
 
 ## Stufe B: Editor und Diagramm auf BlueJ-Niveau
 
 Erledigt (Punkte 12 bis 14, siehe unten).
 
-Neu und noch offen (Carsten, 04.12.2026, noch nicht umsetzen, nur vorgemerkt):
-
-45. **Schlankere Vorlage für neue Klassen** (S, ★★★) – „+ Neue Klasse“ soll für eine normale Klasse genau diese Vorlage einsetzen, mit dem eingegebenen Klassennamen an Stelle von `test` (hier am Beispiel der Klasse `test`). Anders als bisher (`template0` in `app.js`) also kein Beispielattribut `private int x;`, ein leerer Konstruktor und keine `beispielMethode`. Die Vorlagen für Interface, abstrakte Klasse usw. bleiben vorerst wie sie sind.
-
-```java
-/**
- * Beschreibe hier die Klasse test.
- *
- * @author (dein Name)
- */
-public class test {
-    // Attribute
-    
-    /**
-     * Konstruktor für Objekte der Klasse test.
-     */
-    public test() {
-       
-    }
-}
-```
+45. ~~**Schlankere Vorlage für neue Klassen**~~ (Carsten, 04.12.2026; erledigt mit Pull Request #20, siehe unten)
 
 ## Stufe C: Grafik und interaktive Programme (APLU)
 
@@ -169,12 +144,23 @@ Ziel: Bei einer Abgabe als ZIP soll die Lehrkraft sehen können, **wie** der Cod
 2. ~~Der Umbau **1**~~, ~~**4**~~ und ~~**2.3** Zurücksetzen~~ (erledigt, 2.3 mit Pull Request #14).
 3. ~~**3 Debugger** mit 32.4~~ (erledigt, Pull Request #12).
 4. ~~**5 und 6**~~, ~~Stufe B (12 bis 14)~~, ~~Stufe C (16 bis 19)~~, ~~Stufe D (20 bis 24)~~ und ~~Stufe F (29 bis 36)~~ (erledigt).
-5. **7 JUnit**.
-   Klein und jederzeit einschiebbar: **45** schlankere Vorlage für neue Klassen.
+5. ~~**7 JUnit**~~ und ~~**45** schlankere Vorlage für neue Klassen~~ (erledigt, Pull Request #20).
 6. ~~**25 Projekt per Link teilen**, 26 und 27~~ sowie ~~30.6 und 34.5~~ (erledigt, Pull Request #14).
 7. **Stufe G**: Grundgerüst mit Verschlüsselung gemergt (Pull Request #15), markierte Minuten (40.2) und Zwischenstände (41.4) ergänzt. Als Nächstes 42 (Abgabenvergleich) und die signierte Vorlage aus 44.5, dann der Ausbau der Prüfansicht (40.2, 40.3).
 
 ## Erledigt
+
+Unit-Tests und schlankere Klassenvorlage (Punkte 7 und 45, Pull Request #20, 04.12.2026):
+
+- **Punkt 45:** „+ Neue Klasse“ setzt für eine normale Klasse genau die vorgemerkte Vorlage ein (Javadoc mit `@author`, Kommentar „// Attribute“, leerer Konstruktor, keine Beispielmethode). Die Vorlagen für Interface, abstrakte Klasse, enum und Klasse mit main bleiben wie sie waren.
+- **Punkt 7.1:** Testklassen werden erkannt (Methoden mit `@Test` oder `import org.junit…`) und stehen grün mit «unit test» im Diagramm. Neue Datei `junit.js`: `org.junit.jupiter.api.Assertions` (`assertEquals` auch mit Toleranz, `assertNotEquals`, `assertTrue`/`assertFalse`, `assertNull`/`assertNotNull`, `assertSame`/`assertNotSame`, `assertArrayEquals`, `assertThrows`, `assertDoesNotThrow`, `fail`, jeweils mit Meldung) und für JUnit 4 `org.junit.Assert` (Meldung zuerst). Zusicherungen werfen `AssertionFailedError` mit deutscher Meldung („erwartet: <70>, erhalten: <69>“). Dafür neu im Interpreter: Annotationen werden gemerkt (`@Test`, `@BeforeEach`, `@DisplayName("…")` …), `import static …` (allgemein, z. B. `import static java.lang.Math.*;`; eine eigene gleichnamige Methode geht vor) und Klassenliterale `Klasse.class`.
+- **Punkt 7.2:** „▶ Tests“ in der Kopfzeile (sichtbar, sobald es eine Testklasse gibt), „Alle Tests ausführen“ im Projekt- und Klassenmenü sowie ▶ für einzelne Tests. Der Lauf ist unterbrechbar (Beenden, Haltepunkte im Debugger). Ergebnisfenster mit grüner bzw. roter Leiste, Zahl der Fehlschläge (Zusicherung verletzt) und Fehler (andere Ausnahme), je Test Zeit, Meldung, Aufrufliste und „Zeile N zeigen“ (springt in den Editor). `@BeforeEach`/`@AfterEach` laufen um jeden Test (auch aus Oberklassen), `@BeforeAll`/`@AfterAll` einmal je Klasse, `@Disabled`/`@Ignore` werden übersprungen.
+- **Punkt 7.3:** Klassenmenü „Testklasse erzeugen“: `KlasseTest` mit JUnit-5-Vorlage wie in BlueJ (Imports, Konstruktor, `setUp`, `tearDown`), neben der Klasse; „+ Neue Klasse“ kennt zusätzlich die Art „Testklasse (JUnit)“.
+- **Punkt 7.4:** „Objektleiste → Testfixture“: Die Objekte der Objektleiste werden Attribute der Testklasse, die Aufrufe, mit denen sie entstanden sind, kommen in `setUp()` (wird bei Bedarf angelegt). „Testfixture → Objektleiste“ erzeugt die Testklasse, führt `setUp()` aus und legt deren Objekte auf die Objektleiste.
+- **Punkt 7.5:** „Testmethode aufzeichnen …“: Name eingeben, die Testfixture kommt auf die Objektleiste, dann werden Objekterzeugung, Methodenaufrufe und Direkteingaben zu Zeilen im Test (Leiste „● Testmethode … wird aufgezeichnet“ mit „Fertig“ und „Abbrechen“). Bei Rückgabewerten schlägt der Rückgabe-Dialog eine Zusicherung vor (`assertEquals` mit dem erhaltenen Wert, bei `double` mit Toleranz, bei `boolean` `assertTrue`/`assertFalse`, bei Objekten `assertNotNull`). „Fertig“ fügt die Methode mit `@Test` ein, ergänzt fehlende Imports und übersetzt.
+- ZIP für BlueJ: Testklassen stehen in `package.bluej` als `UnitTestTargetJunit5` (bzw. `…Junit4`) mit `association` zur getesteten Klasse. Service Worker `werkbank-v5` mit `junit.js`.
+- Tests: `node tests/junit.js` (24 Prüfungen im Interpreter) und `node tests/junit-browser.js` (54 Prüfungen mit Maus und im emulierten iPad, dazu die neue Vorlage).
+- Grenzen: keine parametrisierten Tests, kein `assertTimeout`, kein `assertAll`; `Klasse.class` liefert nur ein `Class`-Objekt für `getName()`/`getSimpleName()` und `assertThrows`.
 
 Nur Dateien mit Verlauf laden (41.5, 03.12.2026):
 

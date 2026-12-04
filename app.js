@@ -257,17 +257,18 @@ function renderDiagram() {
   for (const c of visibleClasses()) {
     const info = S.info[c.id] || {}; const st = S.status[c.id] || {};
     const el = document.createElement('div');
-    el.className = 'cbox' + (st.dirty ? ' dirty' : '') + (st.error ? ' has-error' : '') + (info.abstract ? ' abstract' : '') + (S.selected === c.id ? ' selected' : '');
+    el.className = 'cbox' + (st.dirty ? ' dirty' : '') + (st.error ? ' has-error' : '') + (info.abstract ? ' abstract' : '') + (info.test ? ' test' : '') + (S.selected === c.id ? ' selected' : '');
     el.style.left = c.x + 'px'; el.style.top = c.y + 'px'; el.dataset.id = c.id;
     el.tabIndex = 0; el.setAttribute('role', 'button');
-    el.setAttribute('aria-label', `Klasse ${c.name}${st.dirty ? ', nicht übersetzt' : ''}${st.error ? ', enthält Fehler' : ''}`);
-    const stereo = info.kind === 'interface' ? '«interface»' : info.kind === 'enum' ? '«enum»' : info.record ? '«record»' : info.abstract ? '«abstract»' : '';
+    el.setAttribute('aria-label', `${info.test ? 'Testklasse' : 'Klasse'} ${c.name}${st.dirty ? ', nicht übersetzt' : ''}${st.error ? ', enthält Fehler' : ''}`);
+    const stereo = info.kind === 'interface' ? '«interface»' : info.kind === 'enum' ? '«enum»' : info.record ? '«record»' : info.abstract ? '«abstract»' : info.test ? '«unit test»' : '';
     if (st.dirty) el.title = 'Noch nicht übersetzt' + (st.error ? ' (enthält Fehler)' : '');
     el.innerHTML = `<div class="chead">${stereo}</div><div class="cname">${esc(c.name)}</div>${st.error ? '<span class="badge">Fehler</span>' : ''}`;
     attachBoxEvents(el, c);
     boxes.appendChild(el);
     maxX = Math.max(maxX, c.x + BOX_W + 80); maxY = Math.max(maxY, c.y + BOX_H + 80);
   }
+  $('btnTests').hidden = !testClasses().length;
   if (!S.project.classes.length && !allPackages().length) boxes.innerHTML = '<p class="hint-empty" style="top:56px">Noch keine Klassen. Lege mit „+ Neue Klasse“ die erste an.</p>';
   else if (S.curPkg && !boxes.querySelector('.cbox, .pbox:not(.up)')) { const h = document.createElement('p'); h.className = 'hint-empty'; h.style.top = '96px'; h.textContent = `Das Paket ${S.curPkg} ist noch leer. „+ Neue Klasse“ legt hier eine Klasse an.`; boxes.appendChild(h); }
   if (!S.curPkg) boxes.appendChild(readmeBox());
@@ -651,7 +652,19 @@ document.addEventListener('keydown', (ev) => {
 function canUse(c) { const st = S.status[c.id] || {}; return S.compiledOnce && !st.dirty && !st.error && rt.cls(c.name) && !rt.cls(c.name).builtin; }
 function classMenu(c, x, y) {
   const items = [];
-  if (canUse(c)) {
+  const tinfo = S.info[c.id] || {};
+  if (tinfo.test) {
+    // Testklasse: Tests ausführen, aufzeichnen, Testfixture (wie in BlueJ)
+    const tests = canUse(c) ? rt.testInfo(c.name).tests : (tinfo.tests || []).map(n => ({ name: n, label: n + '()' }));
+    items.push({ label: 'Alle Tests ausführen', plain: true, action: () => runTests([{ cls: c.name }], c.name) });
+    for (const t of tests) items.push({ label: '▶ ' + t.label, plain: true, action: () => runTests([{ cls: c.name, only: [t.name] }], `${c.name}.${t.label}`) });
+    items.push({ sep: true });
+    items.push({ label: 'Testmethode aufzeichnen …', plain: true, action: () => recordTestDialog(c) });
+    items.push({ label: 'Testfixture → Objektleiste', plain: true, action: () => fixtureToBench(c) });
+    items.push({ label: 'Objektleiste → Testfixture', plain: true, action: () => benchToFixture(c) });
+    items.push({ sep: true });
+  }
+  if (canUse(c) && !tinfo.test) {
     const d = rt.describeClass(c.name);
     for (const k of d.ctors) items.push({ label: k.label, title: cleanDoc(k.doc), action: () => callDialog({ kind: 'ctor', cls: c.name, entry: k }) });
     if (d.statics.length) { if (items.length) items.push({ sep: true }); for (const m of d.statics) items.push({ label: m.label, title: cleanDoc(m.doc), action: () => callDialog({ kind: 'static', cls: c.name, entry: m }) }); }
@@ -665,6 +678,7 @@ function classMenu(c, x, y) {
   else items.push({ label: 'Bearbeiten', plain: true, action: () => openEditor(c.id) });
   items.push({ label: 'Dokumentation anzeigen', plain: true, action: () => { openEditor(c.id); setEdMode('doc'); } });
   items.push({ label: 'Erbt von … (Pfeil ziehen)', plain: true, action: () => setLinkMode(true, c) });
+  if (!tinfo.test && tinfo.kind === 'class' && !classByName(c.name + 'Test')) items.push({ label: 'Testklasse erzeugen', plain: true, action: () => createTestClass(c) });
   items.push({ label: 'Entfernen', plain: true, danger: true, action: () => confirmModal(`Klasse ${c.name} entfernen?`, 'Der Quelltext wird gelöscht. Objekte auf der Objektleiste werden beim nächsten Übersetzen entfernt.', 'Entfernen', () => removeClass(c.id)) });
   showMenu(x, y, items);
 }
@@ -771,9 +785,11 @@ function callDialog({ kind, cls, obj, entry }) {
       if (r.stopped) { writeConsole(`[${callText} wurde beendet]\n`, 'note'); return; }
       if (r.exited !== undefined) writeConsole(`[Programm mit System.exit(${r.exited}) beendet]\n`, 'note');
       if (!r.ok) { showRuntimeError(r, callText); return; }
-      if (kind === 'ctor') { if (S.bench.some(b => b.name === objName)) objName = nextObjName(r.value.cls.name); addBench(objName, r.value); return; }
+      const argText = inputs.map(x => x.value.trim()).join(', ');
+      if (kind === 'ctor') { if (S.bench.some(b => b.name === objName)) objName = nextObjName(r.value.cls.name); addBench(objName, r.value); const ty = rt.typeNameOf(r.value), ex = `new ${cls}(${argText})`; utLog({ decl: objName, expr: ex, code: `${ty} ${objName} = ${ex};` }); return; }
       renderBench();
-      if (m.ret && m.ret.name !== 'void' && r.value !== undefined) resultModal(callText, m.ret, r.value);
+      const entry = utLog({ code: callText + ';' });
+      if (m.ret && m.ret.name !== 'void' && r.value !== undefined) resultModal(callText, m.ret, r.value, entry);
     });
   };
   form.addEventListener('submit', (e) => { e.preventDefault(); });
@@ -791,7 +807,7 @@ function placeholderFor(t) {
   if (t.dims) return '{1, 2, 3}';
   switch (t.name) { case 'int': case 'long': case 'short': case 'byte': case 'Integer': return 'z. B. 42'; case 'double': case 'float': case 'Double': return 'z. B. 3.5'; case 'boolean': return 'true oder false'; case 'char': return "z. B. 'a'"; case 'String': return 'z. B. "Text"'; default: return 'Objektname oder null'; }
 }
-function resultModal(callText, retType, value) {
+function resultModal(callText, retType, value, entry) {
   const wrap = document.createElement('div'); wrap.style.display = 'contents';
   const sig = document.createElement('div'); sig.className = 'sig'; sig.textContent = callText; wrap.appendChild(sig);
   const res = document.createElement('div'); res.className = 'result';
@@ -803,11 +819,12 @@ function resultModal(callText, retType, value) {
     res.appendChild(b);
     const str = document.createElement('span'); str.className = 't'; const r = rt.run(() => rt.str(value)); flushOutput(); str.textContent = r.ok ? r.value : ''; res.appendChild(str);
     actions.push({ label: 'Inspizieren', action: () => { inspectorModal(rt.inspect(value), value, rt.typeNameOf(value)); } });
-    actions.push({ label: 'Auf Objektleiste legen', action: () => { if (value instanceof JObject) addBench(nextObjName(value.cls.name), value); else addBench(nextObjName('array'), value); } });
+    actions.push({ label: 'Auf Objektleiste legen', action: () => { const nm = nextObjName(value instanceof JObject ? value.cls.name : 'array'); addBench(nm, value); if (entry) { entry.decl = nm; entry.expr = callText; entry.code = `${rt.typeNameOf(value)} ${nm} = ${callText};`; entry.assert = null; renderTestRecBar(); } } });
   } else {
     res.innerHTML = `<span class="t">${esc(rt.typeNameOf(value) === 'null' ? typeStr(retType) : typeStr(retType))}</span><span>${esc(rt.displayValue(value))}</span>`;
   }
   wrap.appendChild(res);
+  if (entry && UT.rec && UT.rec.stmts.includes(entry)) wrap.appendChild(assertControls(entry, value, retType));
   actions.push({ label: 'Schließen', primary: true });
   writeConsole(`${callText} → ${rt.isRef(value) ? '<' + rt.typeNameOf(value) + '-Objekt>' : rt.displayValue(value)}\n`, 'val');
   openModal({ title: 'Rückgabewert', body: wrap, actions });
@@ -1109,7 +1126,7 @@ function addBench(name, value) {
   const el = document.querySelector(`.obj[data-name="${CSS.escape(name)}"]`); if (el) el.focus({ preventScroll: true });
 }
 function removeBench(name) { S.bench = S.bench.filter(b => b.name !== name); S.benchEnv.vars.delete(name); renderBench(); }
-function clearBench() { S.bench = []; S.benchEnv.vars.clear(); renderBench(); }
+function clearBench() { S.bench = []; S.benchEnv.vars.clear(); renderBench(); utClear(); if (UT.rec) cancelTestRec('Aufzeichnung der Testmethode abgebrochen: Die Objektleiste wurde geleert.'); }
 // „Zurücksetzen“ (Punkt 2.3, in BlueJ „Virtuelle Maschine zurücksetzen“): beendet ein laufendes
 // Programm, schließt Grafik- und Swing-Fenster, leert Objektleiste und Direkteingabe-Variablen und
 // sorgt dafür, dass statische Variablen beim nächsten Zugriff neu initialisiert werden.
@@ -1717,11 +1734,12 @@ function template(name, kind, pkg) {
   return pkg ? `package ${pkg};\n\n` + t : t;
 }
 function template0(name, kind) {
+  if (kind === 'test') return testTemplate(name);
   if (kind === 'interface') return `/**\n * Beschreibe hier das Interface ${name}.\n */\npublic interface ${name} {\n    /**\n     * Jede Klasse, die ${name} implementiert, muss diese Methode haben.\n     */\n    void beispielMethode();\n}\n`;
   if (kind === 'enum') return `/**\n * Aufzählung ${name}.\n */\npublic enum ${name} {\n    ERSTER, ZWEITER, DRITTER\n}\n`;
   if (kind === 'abstract') return `/**\n * Beschreibe hier die abstrakte Klasse ${name}.\n */\npublic abstract class ${name} {\n    protected String name;\n\n    public ${name}(String name) {\n        this.name = name;\n    }\n\n    /**\n     * Unterklassen müssen diese Methode implementieren.\n     */\n    public abstract void beispielMethode();\n}\n`;
   if (kind === 'main') return `/**\n * Klasse mit einer main-Methode zum Starten eines Programms.\n */\npublic class ${name} {\n    public static void main(String[] args) {\n        System.out.println("Hallo Welt!");\n        for (int i = 1; i <= 5; i++) {\n            System.out.println(i + " zum Quadrat ist " + i * i);\n        }\n    }\n}\n`;
-  return `/**\n * Beschreibe hier die Klasse ${name}.\n *\n * @author (dein Name)\n */\npublic class ${name} {\n    // Attribute\n    private int x;\n\n    /**\n     * Konstruktor für Objekte der Klasse ${name}.\n     */\n    public ${name}() {\n        x = 0;\n    }\n\n    /**\n     * Ein Beispiel für eine Methode.\n     *\n     * @param y ein Parameter\n     * @return die Summe aus x und y\n     */\n    public int beispielMethode(int y) {\n        return x + y;\n    }\n}\n`;
+  return `/**\n * Beschreibe hier die Klasse ${name}.\n *\n * @author (dein Name)\n */\npublic class ${name} {\n    // Attribute\n    \n    /**\n     * Konstruktor für Objekte der Klasse ${name}.\n     */\n    public ${name}() {\n       \n    }\n}\n`;
 }
 function freeSpot() {
   const taken = [...visibleClasses(), ...(S.project.notes || []).filter(n => (n.pkg || '') === S.curPkg), ...Object.entries(S.project.pkgs || {}).filter(([k]) => k === '$up' ? S.curPkg : parentPkg(k) === S.curPkg).map(([, v]) => v)];
@@ -1734,7 +1752,7 @@ function freeSpot() {
 function newClassDialog() {
   const form = document.createElement('form'); form.className = 'field';
   form.innerHTML = `<label for="ncName">Klassenname</label><input id="ncName" placeholder="z. B. Schueler" spellcheck="false" autocomplete="off">
-    <label for="ncKind">Art</label><select id="ncKind"><option value="class">Klasse</option><option value="abstract">Abstrakte Klasse</option><option value="interface">Interface</option><option value="enum">Enum (Aufzählung)</option><option value="main">Klasse mit main-Methode</option></select>`;
+    <label for="ncKind">Art</label><select id="ncKind"><option value="class">Klasse</option><option value="abstract">Abstrakte Klasse</option><option value="interface">Interface</option><option value="enum">Enum (Aufzählung)</option><option value="main">Klasse mit main-Methode</option><option value="test">Testklasse (JUnit)</option></select>`;
   const err = document.createElement('div'); err.className = 'formerr'; err.hidden = true;
   const wrap = document.createElement('div'); wrap.style.display = 'contents'; wrap.append(form, err);
   const ok = (ctl) => {
@@ -1761,6 +1779,261 @@ function removeClass(id) {
   for (const c of S.project.classes) S.status[c.id] = { ...(S.status[c.id] || {}), dirty: true };
   S.compiledOnce = false;
   save(); renderDiagram();
+}
+
+// ------------------------------------------------------------ Unit-Tests wie in BlueJ (Roadmap Punkt 7)
+// Testklassen (Methoden mit @Test) stehen grün im Diagramm. „Tests ausführen“ zeigt ein
+// Ergebnisfenster; „Testmethode aufzeichnen“ macht aus Aufrufen auf der Objektleiste Testcode.
+// Der Interpreter-Teil (Zusicherungen, Testlauf, Testfixture) steht in junit.js.
+const UT = { log: [], rec: null, last: null };   // log: Anweisungen, die die Objektleiste aufgebaut haben
+function isTestClassInfo(c) { const i = S.info[c.id] || {}; return !!i.test; }
+function testClasses() { return S.project.classes.filter(isTestClassInfo); }
+function testTemplate(name) {
+  return `import static org.junit.jupiter.api.Assertions.*;\nimport org.junit.jupiter.api.AfterEach;\nimport org.junit.jupiter.api.BeforeEach;\nimport org.junit.jupiter.api.Test;\n\n/**\n * Die Testklasse ${name}.\n *\n * @author (dein Name)\n */\npublic class ${name} {\n    /**\n     * Konstruktor für die Testklasse ${name}.\n     */\n    public ${name}() {\n    }\n\n    /**\n     * Setzt die Testumgebung (Testfixture) auf.\n     * Wird vor jeder Testmethode aufgerufen.\n     */\n    @BeforeEach\n    public void setUp() {\n    }\n\n    /**\n     * Gibt die Testumgebung wieder frei.\n     * Wird nach jeder Testmethode aufgerufen.\n     */\n    @AfterEach\n    public void tearDown() {\n    }\n}\n`;
+}
+// Rechtsklick „Testklasse erzeugen“: KlasseTest neben der Klasse
+function createTestClass(c) {
+  const name = c.name + 'Test';
+  if (classByName(name)) { toast(`Die Testklasse ${name} gibt es schon.`); return; }
+  const spot = (x, y) => !S.project.classes.some(k => (k.pkg || '') === (c.pkg || '') && Math.abs(k.x - x) < 170 && Math.abs(k.y - y) < 100);
+  let p = [{ x: c.x + 190, y: c.y }, { x: c.x, y: c.y + 120 }, { x: c.x + 190, y: c.y + 120 }].find(q => spot(q.x, q.y));
+  if (!p) p = freeSpot();
+  const t = { id: newId(), name, pkg: c.pkg || '', code: template(name, 'test', c.pkg || ''), x: p.x, y: p.y };
+  S.project.classes.push(t); refreshInfo(t); S.status[t.id] = { dirty: true };
+  save(); renderDiagram();
+  toast(`Testklasse ${name} angelegt. Schreibe Testmethoden mit @Test oder zeichne eine auf (Rechtsklick auf ${name}).`);
+}
+// Quelltext-Hilfen: Stellen über die Tokens finden (Kommentare und Zeichenketten stören nicht)
+function srcToks(code) { try { return JavaRT.lex(code).toks; } catch (e) { return null; } }
+function classBodyRange(code) {
+  const ts = srcToks(code); if (!ts) return null;
+  const k = ts.findIndex(t => t.t === 'kw' && t.v === 'class'); if (k < 0) return null;
+  let i = k; while (i < ts.length && !(ts[i].v === '{' && ts[i].t !== 'str')) i++;
+  let d = 0, open = i;
+  for (; i < ts.length; i++) { if (ts[i].t === 'str' || ts[i].t === 'char') continue; if (ts[i].v === '{') d++; else if (ts[i].v === '}') { d--; if (!d) return { open: ts[open].pos, close: ts[i].pos, toks: ts, openIdx: open, closeIdx: i }; } }
+  return null;
+}
+// Rumpf der Methode mit einer der Annotationen (z. B. @BeforeEach): { open, close } (Positionen der Klammern)
+function annotatedBody(code, annNames) {
+  const ts = srcToks(code); if (!ts) return null;
+  for (let i = 0; i < ts.length - 1; i++) {
+    if (ts[i].v !== '@' || !annNames.includes(ts[i + 1].v)) continue;
+    let j = i + 2; while (j < ts.length && ts[j].v !== '{' && ts[j].v !== ';') j++;
+    if (j >= ts.length || ts[j].v !== '{') return null;
+    let d = 0;
+    for (let k = j; k < ts.length; k++) { if (ts[k].t === 'str' || ts[k].t === 'char') continue; if (ts[k].v === '{') d++; else if (ts[k].v === '}') { d--; if (!d) return { open: ts[j].pos, close: ts[k].pos }; } }
+  }
+  return null;
+}
+function ensureImport(code, imp) {
+  const name = imp.replace(/^static\s+/, '');
+  const pkg = name.slice(0, name.lastIndexOf('.'));
+  const re = new RegExp('^\\s*import\\s+' + (imp.startsWith('static') ? 'static\\s+' : '') + '(' + name.replace(/\./g, '\\.') + '|' + pkg.replace(/\./g, '\\.') + '\\.\\*)\\s*;', 'm');
+  if (re.test(code)) return code;
+  const lines = code.split('\n');
+  let at = 0; for (let i = 0; i < lines.length; i++) if (/^\s*(package|import)\b/.test(lines[i])) at = i + 1;
+  lines.splice(at, 0, `import ${imp};`);
+  return lines.join('\n');
+}
+const IND1 = () => IND(), IND2 = () => IND() + IND();
+// Anweisungen für die Objektleiste merken (für „Objektleiste → Testfixture“ und das Aufzeichnen)
+function utLog(entry) {
+  UT.log.push(entry);
+  if (UT.rec) { UT.rec.stmts.push(entry); renderTestRecBar(); }
+  return entry;
+}
+function utClear() { UT.log = []; }
+function stmtText(s) { return s.assert ? s.assert : s.code; }
+
+// ---- Tests ausführen
+async function runTests(jobs, label) {
+  syncEditor();
+  if (rt.running) { busyNote(); return; }
+  const needCompile = !S.compiledOnce || S.project.classes.some(c => (S.status[c.id] || {}).dirty);
+  if (needCompile && !compileAll()) return;
+  jobs = jobs.filter(j => rt.cls(j.cls));
+  if (!jobs.length) { toast('Keine Testklassen gefunden. Testmethoden brauchen die Annotation @Test.', true); return; }
+  const results = [];
+  REC.note({ k: 'lauf', x: ('Tests: ' + label).slice(0, 200) });
+  const r = await runProgram(() => rt.runTestsG(jobs, (x) => { results.push(x); }));
+  flushOutput();
+  if (!r) return;
+  if (!r.ok && !r.stopped) { showRuntimeError(r, 'Testlauf'); return; }
+  UT.last = { jobs, label };
+  testResultsModal(results, { stopped: !!r.stopped, label });
+}
+function runAllTests() { runTests(testClasses().map(c => ({ cls: c.name })), 'alle'); }
+function testResultsModal(results, { stopped, label }) {
+  const n = results.length, ok = results.filter(r => r.status === 'ok').length;
+  const fails = results.filter(r => r.status === 'fail').length, errs = results.filter(r => r.status === 'error').length, skips = results.filter(r => r.status === 'skip').length;
+  const wrap = document.createElement('div'); wrap.className = 'testres';
+  const bar = document.createElement('div'); bar.className = 'tbar ' + (fails || errs || stopped ? 'bad' : 'good');
+  bar.innerHTML = `<b>${ok} von ${n - skips} ${n - skips === 1 ? 'Test' : 'Tests'} bestanden</b><span>Fehlschläge: ${fails} · Fehler: ${errs}${skips ? ' · übersprungen: ' + skips : ''}${stopped ? ' · Lauf wurde beendet' : ''}</span>`;
+  wrap.appendChild(bar);
+  const list = document.createElement('div'); list.className = 'tlist'; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Testergebnisse');
+  const det = document.createElement('div'); det.className = 'tdet';
+  const ICON = { ok: '✓', fail: '✗', error: '⚠', skip: '⊘' }, WHAT = { ok: 'bestanden', fail: 'Fehlschlag (Zusicherung verletzt)', error: 'Fehler (Ausnahme im Test)', skip: 'übersprungen (@Disabled/@Ignore)' };
+  const multi = new Set(results.map(r => r.cls)).size > 1;
+  const show = (r, row) => {
+    for (const x of list.children) x.setAttribute('aria-selected', String(x === row));
+    det.innerHTML = '';
+    const h = document.createElement('div'); h.className = 'th'; h.textContent = `${r.cls}.${r.label}: ${WHAT[r.status]}`; det.appendChild(h);
+    if (r.message) { const p = document.createElement('div'); p.className = r.status === 'ok' ? '' : 'formerr'; p.style.fontFamily = 'var(--mono)'; p.textContent = (r.status === 'error' && r.exClass && !String(r.message).includes(r.exClass) ? r.exClass + ': ' : '') + r.message; det.appendChild(p); }
+    if (r.status === 'error' && r.trace && r.trace.length) { const t = document.createElement('div'); t.className = 'trace'; t.textContent = r.trace.slice(0, 8).map(f => `bei ${f.cls}.${f.method} (Zeile ${f.line})`).join('\n'); det.appendChild(t); }
+    const where = r.status === 'ok' || r.status === 'skip' ? { cls: r.cls, line: r.testLine } : { cls: r.className || r.cls, line: r.line || r.testLine };
+    const c = where.cls && classByName(where.cls);
+    if (c && where.line) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small'; b.textContent = `Zeile ${where.line} in ${c.name} zeigen`; b.addEventListener('click', () => { const top = modals[modals.length - 1]; if (top) top.close(); openEditor(c.id); if (r.status === 'fail' || r.status === 'error') markErrorLine(where.line, r.message || WHAT[r.status]); else gotoLine(where.line); }); det.appendChild(b); }
+  };
+  let first = null;
+  for (const r of results) {
+    const row = document.createElement('button'); row.type = 'button'; row.className = 'trow ' + r.status; row.setAttribute('role', 'option');
+    row.innerHTML = `<span class="ti" aria-hidden="true">${ICON[r.status]}</span><span class="tn">${esc(multi ? r.cls + '.' : '')}${esc(r.label)}</span><span class="tm">${r.status === 'skip' ? '' : r.ms + ' ms'}</span>`;
+    row.setAttribute('aria-label', `${r.cls}.${r.label}: ${WHAT[r.status]}`);
+    row.addEventListener('click', () => show(r, row));
+    list.appendChild(row);
+    if (!first && (r.status === 'fail' || r.status === 'error')) first = [r, row];
+  }
+  if (!results.length) { const p = document.createElement('p'); p.className = 'doc'; p.textContent = 'Es wurde kein Test ausgeführt.'; list.appendChild(p); }
+  wrap.append(list, det);
+  if (first) show(...first); else if (results.length) show(results[0], list.firstChild);
+  openModal({ title: 'Testergebnisse' + (label && label !== 'alle' ? ' · ' + label : ''), body: wrap, wide: true, actions: [{ label: 'Erneut ausführen', action: () => { setTimeout(() => runTests(UT.last.jobs, UT.last.label), 0); } }, { label: 'Schließen', primary: true }] });
+}
+
+// ---- Testfixture
+async function fixtureToBench(c, opts = {}) {
+  if (rt.running) { busyNote(); return false; }
+  const needCompile = !S.compiledOnce || S.project.classes.some(k => (S.status[k.id] || {}).dirty);
+  if (needCompile && !compileAll()) return false;
+  const r = await runProgram(() => rt.fixtureG(c.name));
+  flushOutput();
+  if (!r) return false;
+  if (!r.ok) { showRuntimeError(r, `${c.name}: Testfixture aufbauen`); return false; }
+  clearBench(); utClear();
+  const put = [];
+  for (const f of r.value) {
+    if (!rt.isRef(f.value)) continue;
+    let name = f.name; if (S.bench.some(b => b.name === name)) name = nextObjName(f.type);
+    addBench(name, f.value); put.push(name);
+    UT.log.push({ fixture: true, name, type: f.type });
+  }
+  if (!opts.quiet) toast(put.length ? `Testfixture von ${c.name} auf der Objektleiste: ${put.join(', ')}` : `Die Testfixture von ${c.name} enthält keine Objekte (Attribute, die in setUp() belegt werden).`);
+  return true;
+}
+function benchToFixture(c) {
+  syncEditor();
+  if (!S.bench.length) { toast('Die Objektleiste ist leer. Erzeuge zuerst Objekte, die jeder Test braucht.', true); return; }
+  const onBench = new Set(S.bench.map(b => b.name));
+  const fields = [], body = [];
+  const fixtureNames = new Set(UT.log.filter(s => s.fixture).map(s => s.name));
+  for (const b of S.bench) if (!fixtureNames.has(b.name)) fields.push({ name: b.name, type: rt.typeNameOf(b.value) });
+  for (const s of UT.log) {
+    if (s.fixture) continue;
+    if (s.decl && onBench.has(s.decl) && !fixtureNames.has(s.decl)) body.push(`${s.decl} = ${s.expr};`);
+    else body.push(stmtText(s));
+  }
+  let code = c.code;
+  // Attribute oben in die Klasse
+  const cb = classBodyRange(code); if (!cb) { toast(`${c.name} lässt sich nicht lesen – bitte zuerst Fehler beheben.`, true); return; }
+  const have = new Set(); { const re = /\b(?:private|protected|public)?\s*[\w<>\[\], ]+\s+(\w+)\s*(?:=[^;]*)?;/g; let m; const inner = code.slice(cb.open + 1, cb.close); while ((m = re.exec(inner))) have.add(m[1]); }
+  const fieldText = fields.filter(f => !have.has(f.name)).map(f => `${IND1()}private ${f.type} ${f.name};\n`).join('');
+  // setUp-Rumpf
+  const add = (txt) => body.map(l => IND2() + l + '\n').join('');
+  let sb = annotatedBody(code, ['BeforeEach', 'Before']);
+  if (sb) {
+    const before = code.slice(0, sb.close).replace(/[ \t]*$/, '');
+    code = before + (before.endsWith('\n') ? '' : '\n') + add() + IND1() + code.slice(sb.close);
+  } else {
+    const cb2 = classBodyRange(code);
+    const junit4 = /import\s+org\.junit\.(Test|\*|Before)\b/.test(code) && !/org\.junit\.jupiter/.test(code);
+    code = code.slice(0, cb2.close).replace(/\s*$/, '\n') + `\n${IND1()}${junit4 ? '@Before' : '@BeforeEach'}\n${IND1()}public void setUp() {\n${add()}${IND1()}}\n` + code.slice(cb2.close);
+    code = ensureImport(code, junit4 ? 'org.junit.Before' : 'org.junit.jupiter.api.BeforeEach');
+  }
+  if (fieldText) { const cb3 = classBodyRange(code); const nl = code.indexOf('\n', cb3.open); code = code.slice(0, nl + 1) + fieldText + code.slice(nl + 1); }
+  setClassCode(c, code);
+  clearBench(); utClear();
+  toast(`Testfixture in ${c.name} übernommen (${fields.length} ${fields.length === 1 ? 'Objekt' : 'Objekte'}, setUp() ergänzt). Zum Ausprobieren neu übersetzen.`);
+}
+
+// ---- Testmethode aufzeichnen
+function recordTestDialog(c) {
+  if (UT.rec) { toast('Es wird schon eine Testmethode aufgezeichnet.', true); return; }
+  const form = document.createElement('form'); form.className = 'field';
+  const existing = new Set((S.info[c.id] || {}).tests || []);
+  let def = 'testMethode', i = 1; while (existing.has(def)) def = 'testMethode' + (++i);
+  form.innerHTML = `<label for="trName">Name der Testmethode</label><input id="trName" value="${def}" spellcheck="false" autocomplete="off">`;
+  const err = document.createElement('div'); err.className = 'formerr'; err.hidden = true;
+  const p = document.createElement('p'); p.className = 'doc'; p.style.margin = '0';
+  p.textContent = 'Die Testfixture kommt auf die Objektleiste. Rufe dann Methoden auf und erzeuge Objekte wie gewohnt: Jeder Aufruf wird zu einer Zeile im Test. Bei Rückgabewerten kannst du eine Zusicherung (assertEquals …) übernehmen. Zum Schluss „Fertig“.';
+  const wrap = document.createElement('div'); wrap.style.display = 'contents'; wrap.append(p, form, err);
+  const ok = () => {
+    const name = form.querySelector('#trName').value.trim();
+    if (!/^[A-Za-z_$][\w$]*$/.test(name)) { err.textContent = 'Bitte einen gültigen Methodennamen eingeben.'; err.hidden = false; return true; }
+    if (existing.has(name)) { err.textContent = `Die Testmethode ${name} gibt es schon.`; err.hidden = false; return true; }
+    setTimeout(() => startTestRec(c, name), 0);
+  };
+  form.addEventListener('submit', (e) => { e.preventDefault(); const ctl = modals[modals.length - 1]; if (ok() !== true) ctl.close(); });
+  openModal({ title: `Testmethode in ${c.name} aufzeichnen`, body: wrap, actions: [{ label: 'Abbrechen' }, { label: 'Aufzeichnen', primary: true, action: ok }] });
+}
+async function startTestRec(c, name) {
+  if (!(await fixtureToBench(c, { quiet: true }))) return;
+  UT.rec = { cid: c.id, name, stmts: [] };
+  renderTestRecBar();
+  toast(`Aufzeichnung von ${name} läuft. Rufe Methoden auf der Objektleiste auf, dann „Fertig“.`);
+}
+function renderTestRecBar() {
+  let bar = $('testRecBar');
+  if (!UT.rec) { if (bar) bar.remove(); return; }
+  if (!bar) {
+    bar = document.createElement('div'); bar.id = 'testRecBar'; bar.className = 'testrec'; bar.setAttribute('role', 'status');
+    $('bench').before(bar);
+  }
+  const c = classById(UT.rec.cid);
+  bar.innerHTML = `<span class="dot" aria-hidden="true">●</span><span>Testmethode <b>${esc(UT.rec.name)}</b> in ${esc(c ? c.name : '?')} wird aufgezeichnet · ${UT.rec.stmts.length} ${UT.rec.stmts.length === 1 ? 'Zeile' : 'Zeilen'}</span>`;
+  const done = document.createElement('button'); done.type = 'button'; done.className = 'btn small primary'; done.textContent = 'Fertig'; done.addEventListener('click', finishTestRec);
+  const stop = document.createElement('button'); stop.type = 'button'; stop.className = 'btn small ghost'; stop.textContent = 'Abbrechen'; stop.addEventListener('click', () => cancelTestRec('Aufzeichnung abgebrochen.'));
+  bar.append(done, stop);
+}
+function cancelTestRec(msg) { if (!UT.rec) return; UT.rec = null; renderTestRecBar(); if (msg) toast(msg); }
+function finishTestRec() {
+  const R0 = UT.rec; if (!R0) return;
+  const c = classById(R0.cid); UT.rec = null; renderTestRecBar();
+  if (!c) return;
+  syncEditor();
+  const lines = R0.stmts.map(stmtText);
+  const junit4 = /import\s+org\.junit\.(Test|\*)\b/.test(c.code) && !/org\.junit\.jupiter/.test(c.code);
+  let code = c.code;
+  const cb = classBodyRange(code); if (!cb) { toast(`${c.name} lässt sich nicht lesen – bitte zuerst Fehler beheben.`, true); return; }
+  const meth = `\n${IND1()}@Test\n${IND1()}public void ${R0.name}() {\n${lines.map(l => IND2() + l + '\n').join('')}${IND1()}}\n`;
+  code = code.slice(0, cb.close).replace(/\s*$/, '\n') + meth + code.slice(cb.close);
+  code = ensureImport(code, junit4 ? 'org.junit.Test' : 'org.junit.jupiter.api.Test');
+  if (R0.stmts.some(s => s.assert)) code = ensureImport(code, junit4 ? 'static org.junit.Assert.*' : 'static org.junit.jupiter.api.Assertions.*');
+  setClassCode(c, code);
+  if (compileAll({ silent: true })) toast(`Testmethode ${R0.name} eingefügt und übersetzt (${lines.length} ${lines.length === 1 ? 'Zeile' : 'Zeilen'}).`);
+  else toast(`Testmethode ${R0.name} eingefügt. Beim Übersetzen gab es einen Fehler – siehe Editor.`, true);
+}
+// Zusicherung im Rückgabe-Dialog (nur während der Aufzeichnung)
+function assertControls(entry, value, retType) {
+  const box = document.createElement('div'); box.className = 'field tassert';
+  const ref = rt.isRef(value), isBool = typeof value === 'boolean';
+  const opts = ref ? [['assertNotNull', 'assertNotNull (nicht null)'], ['assertNull', 'assertNull'], ['', 'keine Zusicherung']]
+    : value === null ? [['assertNull', 'assertNull'], ['', 'keine Zusicherung']]
+    : [['assertEquals', 'assertEquals (gleich)'], ...(isBool ? [['assertTrue', 'assertTrue'], ['assertFalse', 'assertFalse']] : []), ['assertNotEquals', 'assertNotEquals (ungleich)'], ['', 'keine Zusicherung']];
+  const lit = value === null || ref ? '' : rt.displayValue(value);
+  const dbl = value instanceof JavaRT.JDouble;
+  box.innerHTML = `<label for="taKind">Zusicherung für den Test</label><select id="taKind">${opts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select>` + (ref || value === null ? '' : `<label for="taVal">Erwarteter Wert</label><input id="taVal" spellcheck="false" autocomplete="off" value="${esc(lit)}">`) + (dbl ? `<label for="taDelta">Toleranz</label><input id="taDelta" spellcheck="false" value="0.001">` : '');
+  const sel = box.querySelector('#taKind'), val = box.querySelector('#taVal'), del = box.querySelector('#taDelta');
+  if (isBool) sel.value = value ? 'assertTrue' : 'assertFalse';
+  const call = entry.code.replace(/;\s*$/, '');
+  const upd = () => {
+    const k = sel.value; if (val) val.disabled = !k || k === 'assertTrue' || k === 'assertFalse'; if (del) del.disabled = !k;
+    if (!k) { entry.assert = null; return; }
+    if (k === 'assertTrue' || k === 'assertFalse' || k === 'assertNull' || k === 'assertNotNull') entry.assert = `${k}(${call});`;
+    else entry.assert = `${k}(${val ? val.value.trim() || lit : lit}, ${call}${dbl && del && del.value.trim() ? ', ' + del.value.trim() : ''});`;
+    renderTestRecBar();
+  };
+  sel.addEventListener('change', upd); if (val) val.addEventListener('input', upd); if (del) del.addEventListener('input', upd);
+  upd();
+  return box;
 }
 
 // ------------------------------------------------------------ Projekte
@@ -1795,6 +2068,7 @@ function projectMenu() {
   items.push({ label: 'Projektbeschreibung (README) …', plain: true, action: readmeDialog });
   items.push({ label: 'Neue Notiz im Diagramm', plain: true, action: () => addNote() });
   items.push({ label: 'Zurücksetzen (Objekte und Klassenvariablen)', plain: true, title: 'Wie „Virtuelle Maschine zurücksetzen“ in BlueJ: beendet ein laufendes Programm, leert die Objektleiste und initialisiert statische Variablen neu', action: resetMachine });
+  if (testClasses().length) items.push({ label: 'Alle Tests ausführen', plain: true, title: 'Führt die Testmethoden (@Test) aller Testklassen aus', action: runAllTests });
   items.push({ label: 'Klasse aus anderem Projekt übernehmen …', plain: true, action: importClassDialog });
   items.push({ label: REC.active() ? 'Entstehungsverlauf ansehen …' : 'Entstehung aufzeichnen …', plain: true, title: 'Für nachvollziehbare Abgaben: zeichnet auf, wie der Code entsteht', action: recDialog });
   items.push({ header: 'Datei und Weitergeben' });
@@ -2311,7 +2585,7 @@ function assetsDialog() {
 function zipLib() { if (!window.JSZip) { toast('ZIP-Funktion konnte nicht geladen werden (Internetverbindung?).', true); return null; } return window.JSZip; }
 function safeFileName(s) { return (s || 'Projekt').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'Projekt'; }
 function packageBluej(pkg = '') {
-  const typeOf = (c) => { const i = S.info[c.id] || {}; return i.kind === 'interface' ? 'InterfaceTarget' : i.kind === 'enum' ? 'EnumTarget' : i.abstract ? 'AbstractTarget' : 'ClassTarget'; };
+  const typeOf = (c) => { const i = S.info[c.id] || {}; return i.test ? (/org\.junit\.jupiter/.test(c.code) ? 'UnitTestTargetJunit5' : 'UnitTestTargetJunit4') : i.kind === 'interface' ? 'InterfaceTarget' : i.kind === 'enum' ? 'EnumTarget' : i.abstract ? 'AbstractTarget' : 'ClassTarget'; };
   const cls = S.project.classes.filter(c => (c.pkg || '') === pkg);
   const subs = allPackages().filter(p => p && parentPkg(p) === pkg);
   const lines = ['#BlueJ package file', '#Erstellt mit der Java-Werkbank', 'package.editor.height=600', 'package.editor.width=900', 'package.numDependencies=0', `package.numTargets=${cls.length + subs.length}`, 'package.showExtends=true', `package.showUses=${SET.showUses !== false}`];
@@ -2319,7 +2593,7 @@ function packageBluej(pkg = '') {
   const notes = (S.project.notes || []).filter(n => (n.pkg || '') === pkg);
   if (notes.length) lines.push(...WBDiag.notesLines(notes));
   const t = (n, name, type, x, y) => lines.push(`target${n}.height=${BOX_H}`, `target${n}.name=${name}`, ...(type === 'PackageTarget' ? [] : [`target${n}.showInterface=false`]), `target${n}.type=${type}`, `target${n}.width=${BOX_W}`, `target${n}.x=${Math.round(x)}`, `target${n}.y=${Math.round(y)}`);
-  cls.forEach((c, i) => t(i + 1, c.name, typeOf(c), c.x, c.y));
+  cls.forEach((c, i) => { t(i + 1, c.name, typeOf(c), c.x, c.y); const a = (S.info[c.id] || {}).test && /Test$/.test(c.name) && cls.find(k => k.name === c.name.slice(0, -4)); if (a) lines.push(`target${i + 1}.association=${a.name}`); });
   subs.forEach((p, i) => { const pos = pkgPos(p); t(cls.length + i + 1, simplePkg(p), 'PackageTarget', pos.x, pos.y); });
   return lines.join('\n') + '\n';
 }
@@ -2469,6 +2743,7 @@ function helpDialog() {
   <p><b>Bilder und Klänge:</b> Über „Projekt ▾ → Bilder und Klänge …“ kommen Dateien ins Projekt (auch im ZIP). Dann z. B. <code>p.image("ball.png", x, y)</code>, <code>new Turtle("hase.gif")</code>, <code>t.drawImage("stern.png")</code>, Töne mit <code>t.sound(440, 500)</code> oder <code>SoundPlayer.playSine(440, 500)</code>, Klangdateien mit <code>new SoundPlayer("ton.wav").play()</code>.</p>
   <p><b>Laufende Programme:</b> Dauert ein Aufruf länger, erscheint oben „Programm läuft …“. Die Oberfläche bleibt bedienbar, die Ausgabe erscheint sofort. Mit <b>■ Beenden</b> brichst du das Programm ab, z. B. bei einer Endlosschleife.</p>
   <p><b>Debugger:</b> Ein Klick (auf dem iPad ein Tipp) auf eine Zeilennummer im Editor setzt einen <b>Haltepunkt</b> (roter Punkt), ein zweiter entfernt ihn. Erreicht das Programm diese Zeile, hält es <i>vor</i> ihr an: Die Zeile ist blau markiert und das Debugger-Fenster zeigt die <b>Aufrufliste</b> sowie statische, Instanz- und lokale Variablen (Objekte per Klick inspizieren). <b>Schritt</b> führt die Zeile aus (Methodenaufrufe am Stück), <b>Schritt hinein</b> geht in aufgerufene Methoden, <b>Fortsetzen</b> läuft bis zum nächsten Haltepunkt, <b>Beenden</b> bricht ab. Tasten: F8, F7, F9. <b>⏸ Anhalten</b> stoppt ein laufendes Programm, z. B. in einer Endlosschleife. Haltepunkte werden mit dem Projekt gespeichert und wandern beim Tippen mit ihrer Zeile mit.</p>
+  <p><b>Unit-Tests (JUnit):</b> Rechtsklick auf eine Klasse → <b>Testklasse erzeugen</b> legt <code>KlasseTest</code> an (grün, «unit test»). Testmethoden tragen <code>@Test</code> und prüfen mit <code>assertEquals(erwartet, tatsächlich)</code>, <code>assertTrue</code>, <code>assertNull</code>, <code>assertThrows(Ausnahme.class, () -&gt; …)</code> und mehr; <code>@BeforeEach</code> (<code>setUp</code>) läuft vor jedem Test. <b>▶ Tests</b> oben bzw. „Alle Tests ausführen“ zeigt grün/rot, welche Tests bestehen, mit Meldung und Zeile. Wie in BlueJ: <b>Testmethode aufzeichnen …</b> macht aus deinen Aufrufen auf der Objektleiste Testcode (mit Zusicherung für Rückgabewerte), <b>Objektleiste → Testfixture</b> übernimmt die Objekte in <code>setUp()</code>, <b>Testfixture → Objektleiste</b> holt sie zurück.</p>
   <p><b>Fenster mit Swing:</b> Mit <code>import javax.swing.*;</code> baust du Oberflächen aus <code>JFrame</code>, <code>JButton</code>, <code>JLabel</code>, <code>JTextField</code> und mehr; Knöpfe melden sich über <code>ActionListener</code>. Eigene Zeichnungen entstehen in <code>paintComponent(Graphics g)</code>, <code>repaint()</code> zeichnet neu. Menüs, Auswahllisten, Schieberegler und Maus-/Tastatur-Listener funktionieren wie in Java. Siehe das Beispiel „Fenster mit Swing“.</p>
   <p><b>iPad und Tablet:</b> Mit dem Finger erkennt die Werkbank den Touch-Modus von selbst (umschalten mit ✋/🖱 oben oder unter ⚙ „Bedienung“, für Links auch <code>?bedienung=touch</code>). Tippen öffnet das Menü, langes Tippen ersetzt den Rechtsklick (auch auf Objekten: Inspektor), Doppeltipp öffnet den Quelltext, zwei Finger zoomen das Diagramm. Über der Bildschirmtastatur liegt eine Leiste mit <code>{ } ( ) ; = "</code> und mehr; typografische Anführungszeichen „…“ werden automatisch zu <code>"</code>. Im Grafikfenster öffnet ✥ ein Steuerkreuz für die Pfeiltasten, ⌨ die Tastatur. Safari löscht Website-Daten nach einiger Zeit: sichere Projekte mit „Projekt ▾ → Teilen …“ oder als ZIP, oder lege die Werkbank mit „Zum Home-Bildschirm“ als App an.</p>
   <p><b>Speichern:</b> Alle Projekte werden automatisch in diesem Browser gespeichert („Projekt ▾ → Meine Projekte“). Zum Sichern, Weitergeben oder für BlueJ: „Projekt ▾ → Als ZIP herunterladen“. ZIP-Dateien (auch BlueJ-Projektordner) öffnest du mit „ZIP- oder .java-Dateien importieren“.</p>`;
@@ -2502,6 +2777,7 @@ $('padForm').addEventListener('submit', (ev) => {
     if (!r) return;
     padOut();
     if (r.stopped) { padWrite('[beendet]', 'note'); return; }
+    if (r.ok && (!r.hasValue || /\)\s*;?\s*$/.test(code.trim()))) utLog({ code: /[;}]\s*$/.test(code.trim()) ? code.trim() : code.trim() + ';' });
     padResult(r);
   });
 });
@@ -2519,6 +2795,7 @@ $('padInput').addEventListener('keydown', (ev) => {
 $('btnNewClass').addEventListener('click', newClassDialog);
 $('btnStop').addEventListener('click', stopProgram);
 $('btnCompile').addEventListener('click', () => compileAll());
+$('btnTests').addEventListener('click', runAllTests);
 $('btnProject').addEventListener('click', () => { if (!menuEl.hidden) { hideMenu(); return; } projectMenu(); });
 $('btnHelp').addEventListener('click', helpDialog);
 $('recBadge').addEventListener('click', () => recDialog());

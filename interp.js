@@ -302,7 +302,13 @@ class Parser {
     for (;;) {
       const t = this.tok;
       if (t.t === 'kw' && MODS.has(t.v) && !(t.v === 'default' && (this.isAt(1, ':') || this.isAt(1, '->')))) { m.add(t.v); this.p++; }
-      else if (this.is('@')) { this.p++; this.ident('Annotation'); if (this.is('(')) this.skipParens(); }
+      else if (this.is('@')) {
+        // Annotationen (z. B. @Test, @Override) werden gemerkt: m.annos = [{ name, value }]
+        this.p++; let an = this.ident('Annotation'); while (this.is('.') && this.peek().t === 'id') { this.p++; an = this.ident('Annotation'); }
+        let value = null;
+        if (this.is('(')) { if (this.peek().t === 'str' && this.isAt(2, ')')) value = this.peek().v; this.skipParens(); }
+        (m.annos || (m.annos = [])).push({ name: an, value });
+      }
       else break;
     }
     return m;
@@ -760,7 +766,11 @@ class Parser {
         this.p++;
         if (this.is('<')) this.parseTypeArgs();
         const line = this.tok.line;
-        if (this.is('class')) this.fail('.class wird nicht unterstützt');
+        if (this.is('class')) {
+          // Klassenliteral (z. B. ArithmeticException.class für assertThrows): wird zu Class.forName("…")
+          if (e.k !== 'Name') this.fail('.class geht hier nur nach einem Klassennamen');
+          this.p++; e = { k: 'Call', obj: { k: 'Name', name: 'Class', line }, name: 'forName', args: [{ k: 'Lit', v: e.name, line }], line, $classLit: true }; continue;
+        }
         if (this.is('this') && e.k === 'Name') { this.p++; e = { k: 'OuterThis', name: e.name, line }; continue; }
         const nm = this.ident('Name nach dem Punkt');
         if (this.is('(')) e = { k: 'Call', obj: e, name: nm, args: this.parseArgs(), line };
@@ -864,7 +874,7 @@ class Env {
   declare(n, type, value) { this.vars.set(n, { type, value }); }
 }
 
-const EXC = [['Exception', 'Throwable'], ['Error', 'Throwable'], ['RuntimeException', 'Exception'], ['ArithmeticException', 'RuntimeException'], ['NullPointerException', 'RuntimeException'], ['IllegalArgumentException', 'RuntimeException'], ['IllegalStateException', 'RuntimeException'], ['IndexOutOfBoundsException', 'RuntimeException'], ['ArrayIndexOutOfBoundsException', 'IndexOutOfBoundsException'], ['StringIndexOutOfBoundsException', 'IndexOutOfBoundsException'], ['ClassCastException', 'RuntimeException'], ['NumberFormatException', 'IllegalArgumentException'], ['UnsupportedOperationException', 'RuntimeException'], ['NegativeArraySizeException', 'RuntimeException'], ['StackOverflowError', 'Error'], ['NoSuchElementException', 'RuntimeException'], ['ConcurrentModificationException', 'RuntimeException'], ['InputMismatchException', 'RuntimeException'], ['CloneNotSupportedException', 'Exception'], ['InterruptedException', 'Exception'], ['EmptyStackException', 'RuntimeException'], ['IOException', 'Exception'], ['FileNotFoundException', 'IOException']];
+const EXC = [['Exception', 'Throwable'], ['Error', 'Throwable'], ['RuntimeException', 'Exception'], ['ArithmeticException', 'RuntimeException'], ['NullPointerException', 'RuntimeException'], ['IllegalArgumentException', 'RuntimeException'], ['IllegalStateException', 'RuntimeException'], ['IndexOutOfBoundsException', 'RuntimeException'], ['ArrayIndexOutOfBoundsException', 'IndexOutOfBoundsException'], ['StringIndexOutOfBoundsException', 'IndexOutOfBoundsException'], ['ClassCastException', 'RuntimeException'], ['NumberFormatException', 'IllegalArgumentException'], ['UnsupportedOperationException', 'RuntimeException'], ['NegativeArraySizeException', 'RuntimeException'], ['StackOverflowError', 'Error'], ['NoSuchElementException', 'RuntimeException'], ['ConcurrentModificationException', 'RuntimeException'], ['InputMismatchException', 'RuntimeException'], ['CloneNotSupportedException', 'Exception'], ['InterruptedException', 'Exception'], ['EmptyStackException', 'RuntimeException'], ['IOException', 'Exception'], ['FileNotFoundException', 'IOException'], ['ClassNotFoundException', 'Exception']];
 const UTIL_EXC = new Set(['NoSuchElementException', 'ConcurrentModificationException', 'InputMismatchException', 'EmptyStackException']);
 const PRELUDE = `
 public class Throwable {
@@ -936,6 +946,8 @@ class Runtime {
     catch (e) { if (e instanceof JavaError) errors.push({ fileId: e.fileId, line: e.line, message: e.message }); else throw e; }
     if (errors.length) return { ok: false, errors };
     this.checkPackages(decls, errors);
+    if (errors.length) return { ok: false, errors };
+    this.applyStaticImports(decls, errors);
     if (errors.length) return { ok: false, errors };
     for (const c of this.userClasses) if (c.nestKind !== 'local' && c.nestKind !== 'anon') new Checker(this, c, errors).run();
     if (errors.length) return { ok: false, errors };
@@ -1023,6 +1035,37 @@ class Runtime {
         for (const k in x) { if (k[0] === '$') continue; const v = x[k]; if (v && typeof v === 'object') walk(v); }
       };
       for (const part of [d.fields, d.methods, d.ctors, d.inits, d.enumConsts, d.superArgs]) walk(part);
+    }
+  }
+  // import static paket.Klasse.*; bzw. import static paket.Klasse.methode;
+  // Aufrufe ohne Objekt (z. B. assertEquals(…) nach import static org.junit.jupiter.api.Assertions.*)
+  // werden zu Klasse.methode(…), wenn die eigene Klasse (und ihre umgebenden Klassen) keine
+  // gleichnamige Methode hat.
+  applyStaticImports(decls, errors) {
+    for (const d of decls) {
+      const imps = (d.imports || []).filter(im => im.static);
+      if (!imps.length) continue;
+      const map = new Map(), stars = [];
+      for (const im of imps) {
+        const parts = im.name.split('.'); if (parts.length < 2) continue;
+        const last = parts[parts.length - 1], cn = parts[parts.length - 2];
+        const c = this.classes.get(cn);
+        if (!c) { if (d.$outerDecl) continue; errors.push({ fileId: d.fileId, line: im.line, message: `import static: Klasse ${cn} nicht gefunden` }); continue; }
+        if (last === '*') stars.push(c); else map.set(last, c);
+      }
+      const has = (c, n) => (c.native && c.native.statics && c.native.statics[n]) || this.lookupMethods(c, n).some(m => m.static);
+      const target = (n) => { if (map.has(n)) return map.get(n); for (const c of stars) if (has(c, n)) return c; return null; };
+      const own = this.classes.get(d.name);
+      const ownHas = (n) => { for (let c = own; c; c = c.outer) { if (this.lookupMethods(c, n).length || this.nativeMethod(c, n)) return true; } return false; };
+      const seen = new Set();
+      const walk = (x) => {
+        if (!x || typeof x !== 'object' || x instanceof Set || x instanceof Map || x instanceof ClassInfo || seen.has(x)) return;
+        seen.add(x);
+        if (Array.isArray(x)) { for (const y of x) walk(y); return; }
+        if (x.k === 'Call' && x.obj === null && !ownHas(x.name)) { const c = target(x.name); if (c) x.obj = { k: 'Name', name: c.name, line: x.line }; }
+        for (const k in x) { if (k[0] === '$') continue; const v = x[k]; if (v && typeof v === 'object') walk(v); }
+      };
+      for (const part of [d.fields, d.methods, d.ctors, d.inits, d.enumConsts]) walk(part);
     }
   }
   buildClasses(decls, builtin, errors) {
@@ -2963,7 +3006,7 @@ class Runtime {
     const ex = (n, m) => rt.throwJava(n, m);
     const intArg = (v, line) => rt.toInt(v, line);
     def('Object', { extendable: true, ctor(rt) { return new JObject(rt.classes.get('Object')); } });
-    def('Class', { methods: { getName(rt, o) { return o.native.of ? o.native.of.fullName : o.native.name; }, getSimpleName(rt, o) { return o.native.of ? o.native.of.name : o.native.name; } }, toString(rt, o) { return 'class ' + (o.native.of ? o.native.of.fullName : o.native.name); } });
+    def('Class', { statics: { forName(rt, a) { const n = rt.str(a[0]); const c = rt.classes.get(n) || [...rt.classes.values()].find(x => x.fullName === n); if (!c) rt.throwJava('ClassNotFoundException', n); const o = new JObject(rt.classes.get('Class')); o.native = { of: c, name: c.name }; return o; } }, staticRet: { forName: T('Class') }, methods: { getName(rt, o) { return o.native.of ? o.native.of.fullName : o.native.name; }, getSimpleName(rt, o) { return o.native.of ? o.native.of.name : o.native.name; } }, toString(rt, o) { return 'class ' + (o.native.of ? o.native.of.fullName : o.native.name); } });
     def('String', { statics: {
       valueOf(rt, a) { if (a[0] instanceof JArray) return a[0].data.map(c => rt.str(c)).join(''); return rt.str(a[0]); },
       format(rt, a, line) { return rt.format(a[0], a.slice(1), line); },
@@ -4087,6 +4130,7 @@ class Checker {
     return r;
   }
   call(e, sc) {
+    if (e.$classLit && !this.rt.classes.get(e.args[0].v)) this.err(e.line, `Klasse '${e.args[0].v}' nicht gefunden (vor .class)` + suggest(e.args[0].v, [...this.rt.classes.keys()]));
     const at = e.args.map(a => this.expr(a, sc));
     const r = this.call0(e, sc, at);
     at.forEach((a, i) => { if (a && a.lambda && !a.lambda.$chk) this.lambdaCheck(a, this.lambdaHint(e, i, at)); });
@@ -4222,13 +4266,13 @@ function quickInfo(code) {
   try { ids = new Set(lex(code).toks.filter(t => t.t === 'id').map(t => t.v)); } catch (e) { ids = new Set((code.match(/\b[A-Z]\w*/g) || [])); }
   try {
     const ds = new Parser(code).parseUnit();
-    if (ds.length) { const d = ds[0]; return { ok: true, pkg: d.pkgName || '', name: d.name, kind: d.kind, record: !!d.record, abstract: d.mods.has('abstract'), superName: d.superName, interfaces: d.interfaces, ids }; }
+    if (ds.length) { const d = ds[0]; const tests = d.methods.filter(m => m.mods && m.mods.annos && m.mods.annos.some(a => a.name === 'Test')).map(m => m.name); return { ok: true, pkg: d.pkgName || '', name: d.name, kind: d.kind, record: !!d.record, abstract: d.mods.has('abstract'), superName: d.superName, interfaces: d.interfaces, ids, test: d.kind === 'class' && (tests.length > 0 || (d.imports || []).some(im => /^org\.junit\./.test(im.name))), tests }; }
   } catch (e) { }
   const clean = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   const m = /\b(abstract\s+)?(class|interface|enum)\s+([A-Za-z_]\w*)(?:\s*<[^>{]*>)?(?:\s+extends\s+([A-Za-z_]\w*))?(?:\s+implements\s+([\w\s,<>]+?))?\s*\{/.exec(clean);
   const pm = /^\s*package\s+([\w.]+)\s*;/m.exec(clean); const pkg = pm ? pm[1] : '';
   if (!m) return { ok: false, pkg, name: null, ids };
-  return { ok: false, pkg, name: m[3], kind: m[2], abstract: !!m[1], superName: m[2] === 'class' ? m[4] || null : null, interfaces: (m[5] || (m[2] === 'interface' ? m[4] || '' : '')).split(',').map(s => s.trim().replace(/<.*$/, '')).filter(Boolean), ids };
+  return { ok: false, pkg, name: m[3], kind: m[2], test: m[2] === 'class' && /@Test\b|import\s+(static\s+)?org\.junit\./.test(clean), tests: [], abstract: !!m[1], superName: m[2] === 'class' ? m[4] || null : null, interfaces: (m[5] || (m[2] === 'interface' ? m[4] || '' : '')).split(',').map(s => s.trim().replace(/<.*$/, '')).filter(Boolean), ids };
 }
 
 Runtime.extensions = [];
@@ -4288,5 +4332,5 @@ public interface Comparator<T> {
   static <T> Comparator<T> reverseOrder() { return (a, b) -> ((Comparable) b).compareTo(a); }
 }
 ` });
-global.JavaRT = { Runtime, Suspend, Delegate, TICK, Parser, lex, JavaError, JObject, JArray, JDouble, JChar, JClassRef, Env, typeStr, fmtDouble, quickInfo, T };
+global.JavaRT = { Runtime, Suspend, Delegate, TICK, JThrow, Parser, lex, JavaError, JObject, JArray, JDouble, JChar, JClassRef, Env, typeStr, fmtDouble, quickInfo, T };
 })(typeof window !== 'undefined' ? window : globalThis);

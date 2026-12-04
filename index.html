@@ -12,7 +12,7 @@
 :root {
   --ground: #e8ece5; --grid: #d6ddd2; --panel: #f6f8f3; --panel-2: #eef2ea; --ink: #1d2823; --muted: #5d6b63; --line: #c3cdc0;
   --card: #fffef9; --head: #2c5b55; --head-ink: #f1f6f1; --accent: #2c5b55; --accent-ink: #ffffff; --accent-soft: #d5e6e1;
-  --obj: #e2a63a; --obj-ink: #2b1f08; --obj-edge: #b47d1c; --err: #b3261e; --err-soft: #f8dcd8; --ok: #2f7a3b;
+  --obj: #e2a63a; --obj-ink: #2b1f08; --obj-edge: #b47d1c; --err: #b3261e; --err-soft: #f8dcd8; --ok: #2f7a3b; --test: #2f7a3b;
   --kw: #8a2f6b; --str: #2f7a3b; --num: #a1561a; --com: #7a877f; --typ: #245f8f;
   --shadow: 0 1px 0 rgba(29,40,35,.06), 0 6px 18px -8px rgba(29,40,35,.25);
   --ed-fs: 13px; --ed-lh: 20px;
@@ -23,14 +23,14 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --ground: #151a18; --grid: #202825; --panel: #1b2220; --panel-2: #212a27; --ink: #e2eae4; --muted: #94a39b; --line: #34413b;
   --card: #1f2826; --head: #3e8a80; --head-ink: #f3faf6; --accent: #4fa397; --accent-ink: #0d1513; --accent-soft: #23423d;
-  --obj: #d9a140; --obj-ink: #241806; --obj-edge: #f0c36b; --err: #f08b80; --err-soft: #3f2220; --ok: #79c487;
+  --obj: #d9a140; --obj-ink: #241806; --obj-edge: #f0c36b; --err: #f08b80; --err-soft: #3f2220; --ok: #79c487; --test: #3a8a48;
   --kw: #e08ac4; --str: #8fd19a; --num: #f0a868; --com: #7d8a83; --typ: #7fb8e6; --shadow: 0 1px 0 rgba(0,0,0,.3), 0 8px 20px -8px rgba(0,0,0,.6); color-scheme: dark;
   --sc-class: #1c2a1f; --sc-class-b: #3b6a44; --sc-method: #2a2817; --sc-method-b: #6a6033; --sc-loop: #1a2533; --sc-loop-b: #3b5d82; --sc-cond: #2d1d25; --sc-cond-b: #6e4558; --sc-block: #222a27; --sc-block-b: #3a4842;
   --mark: #5b4a17; --mark-cur: #8a6a14; --brk: #23514a; --brk-b: #79c4b8; --dbg: #1d3550; --dbg-b: #6fb2f5; } }
 :root[data-theme="dark"] {
   --ground: #151a18; --grid: #202825; --panel: #1b2220; --panel-2: #212a27; --ink: #e2eae4; --muted: #94a39b; --line: #34413b;
   --card: #1f2826; --head: #3e8a80; --head-ink: #f3faf6; --accent: #4fa397; --accent-ink: #0d1513; --accent-soft: #23423d;
-  --obj: #d9a140; --obj-ink: #241806; --obj-edge: #f0c36b; --err: #f08b80; --err-soft: #3f2220; --ok: #79c487;
+  --obj: #d9a140; --obj-ink: #241806; --obj-edge: #f0c36b; --err: #f08b80; --err-soft: #3f2220; --ok: #79c487; --test: #3a8a48;
   --kw: #e08ac4; --str: #8fd19a; --num: #f0a868; --com: #7d8a83; --typ: #7fb8e6; --shadow: 0 1px 0 rgba(0,0,0,.3), 0 8px 20px -8px rgba(0,0,0,.6); color-scheme: dark;
   --sc-class: #1c2a1f; --sc-class-b: #3b6a44; --sc-method: #2a2817; --sc-method-b: #6a6033; --sc-loop: #1a2533; --sc-loop-b: #3b5d82; --sc-cond: #2d1d25; --sc-cond-b: #6e4558; --sc-block: #222a27; --sc-block-b: #3a4842;
   --mark: #5b4a17; --mark-cur: #8a6a14; --brk: #23514a; --brk-b: #79c4b8; --dbg: #1d3550; --dbg-b: #6fb2f5; }
@@ -115,6 +115,20 @@ textarea.notetext.mono { font-family: var(--mono); font-size: 13px; min-height: 
 .cbox .chead { background: var(--head); color: var(--head-ink); padding: 3px 8px; font-size: 11px; letter-spacing: .04em; min-height: 6px; text-transform: lowercase; }
 .cbox .cname { font-family: var(--mono); font-weight: 600; padding: 10px 8px 12px; text-align: center; word-break: break-word; }
 .cbox.abstract .cname { font-style: italic; }
+.cbox.test { --head: var(--test); background: color-mix(in srgb, var(--test) 14%, var(--card)); }
+.testres .tbar { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 10px 12px; border-radius: 6px; color: #fff; }
+.testres .tbar.good { background: #2f7a3b; } .testres .tbar.bad { background: #b3261e; }
+.testres .tlist { display: flex; flex-direction: column; margin: 10px 0; max-height: 40vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.testres .trow { display: flex; gap: 8px; align-items: center; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 6px 10px; font: inherit; color: inherit; cursor: pointer; min-height: 32px; }
+.testres .trow:last-child { border-bottom: 0; }
+.testres .trow[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.testres .trow .ti { width: 1.2em; font-weight: 700; text-align: center; }
+.testres .trow.ok .ti { color: var(--test); } .testres .trow.fail .ti, .testres .trow.error .ti { color: var(--err); } .testres .trow.skip { opacity: .65; }
+.testres .trow .tn { flex: 1; font-family: var(--mono); word-break: break-word; } .testres .trow .tm { opacity: .6; font-size: 12px; }
+.testres .tdet { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; } .testres .tdet .th { font-weight: 600; }
+.testrec { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 10px; background: color-mix(in srgb, var(--err) 12%, var(--card)); border-bottom: 1px solid var(--line); font-size: 13px; }
+.testrec .dot { color: var(--err); }
+[data-bedienung="touch"] .testres .trow { min-height: 44px; }
 /* nicht übersetzt: deutlich schraffiert wie in BlueJ */
 .cbox.dirty { background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--head) 34%, transparent) 6px 8.5px); }
 .cbox.dirty .cname { background: color-mix(in srgb, var(--card) 82%, transparent); margin: 6px 10px 8px; padding: 4px 4px 4px; border-radius: 3px; }
@@ -539,6 +553,7 @@ button, .btn, .obj, .menu button { touch-action: manipulation; -webkit-tap-highl
       <div class="runbar" id="runBar" role="status" hidden><span class="stripes" aria-hidden="true"></span><span id="runText">Programm läuft …</span><button class="btn small" id="btnHalt" type="button" title="Programm anhalten und im Debugger ansehen">⏸ Anhalten</button><button class="btn small stop" id="btnStop" type="button" title="Laufendes Programm beenden">■ Beenden</button></div>
       <button class="btn" id="btnNewClass" type="button">+ Neue Klasse</button>
       <button class="btn primary" id="btnCompile" type="button">Übersetzen</button>
+      <button class="btn" id="btnTests" type="button" title="Alle Tests ausführen (Testklassen mit @Test)" hidden>▶ Tests</button>
       <button class="btn" id="btnProject" type="button" aria-haspopup="menu">Projekt ▾</button>
       <button class="btn ghost" id="btnMode" type="button" aria-label="Bedienung umschalten" title="Bedienung: Maus/Touch umschalten"></button>
       <button class="btn ghost" id="btnSettings" type="button" aria-label="Einstellungen" title="Einstellungen">⚙</button>
@@ -685,6 +700,7 @@ button, .btn, .obj, .menu button { touch-action: manipulation; -webkit-tap-highl
 <script src="interp.js"></script>
 <script src="aplu.js"></script>
 <script src="swing.js"></script>
+<script src="junit.js"></script>
 <script src="gfx.js"></script>
 <script src="examples.js"></script>
 <script src="edtools.js"></script>
