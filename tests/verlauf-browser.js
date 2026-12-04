@@ -113,7 +113,17 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   await tp.$eval('#tl', (e) => { e.value = '0'; e.dispatchEvent(new Event('input')); });
   check('Zeitleiste: Ausgangszustand ist die Vorlage', await tp.textContent('#tlCode'), VORLAGE);
   const steps = await tp.$$eval('#stepList li', (l) => l.map((x) => x.textContent));
-  check('Schrittliste enthält Korrekturen', steps.some((s) => /gleich wieder gelöscht|ersetzt durch|Zeichen gelöscht/.test(s)), true);
+  check('Schrittliste enthält Korrekturen', steps.some((s) => /gleich wieder gelöscht|ersetzt durch|Zeichen gelöscht|Rückgängig/.test(s)), true);
+  // Je Klasse (38.3), Diagramm (39.3/40.2/40.4), Herkunft im Code (38.4), Tempo (40.3)
+  const pc = await tp.$$eval('#detail table.pc tbody tr', (trs) => trs.map((t) => [...t.children].map((c) => c.textContent.trim())));
+  check('Je Klasse: Konto mit Einfügung von außen', pc.length === 1 && pc[0][0] === 'Konto' && /^74 /.test(pc[0][2]), true);
+  check('Diagramm: Balken und Übersetzungspunkte', await tp.evaluate(() => [document.querySelectorAll('#chart svg rect').length > 0, document.querySelectorAll('#chart svg circle').length >= 2]), [true, true]);
+  await tp.$eval('#tl', (e) => { e.value = e.max; e.dispatchEvent(new Event('input')); }); await wait(100);
+  check('Endstand: Einfügung von außen farbig markiert', await tp.evaluate(() => [...document.querySelectorAll('#tlCode .ox')].map((e) => e.textContent).join('').replace(/\s/g, '').length >= 40), true);
+  check('Tempo-Auswahl', await tp.$$eval('#tlSpeed option', (o) => o.map((x) => x.value)), ['0', '1', '10', '60']);
+  await tp.click('#chart svg rect'); await wait(100);
+  check('Klick ins Diagramm springt in der Zeitleiste', await tp.$eval('#tl', (e) => +e.value < +e.max), true);
+  if (process.env.SHOTS) await tp.locator('#detail').screenshot({ path: process.env.SHOTS + '/detail.png' });
   check('Vorlage signiert und Ausgangszustand stimmt (44.5)', det.includes('Die Vorlage ist von dir signiert'), true);
   // Prüfsitzung mit Notiz speichern (44.2), signiert (44.5), wieder öffnen
   await tp.fill('#notiz', 'Gespräch am Montag: KI-Hilfe angegeben.');
