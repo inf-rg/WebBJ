@@ -75,11 +75,20 @@ async function sign(signKey, text) { return b64(await subtle().sign(ESH, signKey
 async function verify(pub, text, sig) {
   try { const k = await subtle().importKey('raw', unb64(pub), ES, false, ['verify']); return await subtle().verify(ESH, k, unb64(sig), enc(text)); } catch (e) { return false; }
 }
-// Vorlage im Aufgaben-Link: signiert werden Aufgabenname und Projektdaten hinter #p=
-const VORLAGE_TAG = 'webbj-vorlage-v1';
-const templateText = (aufgabe, p) => VORLAGE_TAG + '\n' + String(aufgabe || '') + '\n' + String(p || '');
-const signTemplate = (signKey, aufgabe, p) => sign(signKey, templateText(aufgabe, p));
-const verifyTemplate = (pub, aufgabe, p, sig) => verify(pub, templateText(aufgabe, p), sig);
+// Vorlage im Aufgaben-Link: signiert werden Aufgabenname und Projektdaten hinter #p=,
+// mit Aufgaben-ID oder Abgabefrist (44.4) auch diese: meta = { id, frist }
+const VORLAGE_TAG = 'webbj-vorlage-v1', VORLAGE_TAG2 = 'webbj-vorlage-v2';
+const templateText = (aufgabe, p, meta) => meta && (meta.id || meta.frist)
+  ? [VORLAGE_TAG2, String(aufgabe || ''), String(meta.id || ''), String(meta.frist || ''), String(p || '')].join('\n')
+  : VORLAGE_TAG + '\n' + String(aufgabe || '') + '\n' + String(p || '');
+const signTemplate = (signKey, aufgabe, p, meta) => sign(signKey, templateText(aufgabe, p, meta));
+const verifyTemplate = (pub, aufgabe, p, sig, meta) => verify(pub, templateText(aufgabe, p, meta), sig);
+// Start-ZIP (44.4): Verlaufsdatei ohne Teile, mit der signierten Vorlage. Die Schüler-App beginnt damit
+// eine Aufgabe genau wie mit dem Aufgaben-Link.
+function startFile({ projekt, aufgabe, id, frist, kurs, kid, schluessel, p, s }) {
+  return JSON.stringify({ format: FORMAT, v: 1, projekt: projekt || aufgabe || '', aufgabe: aufgabe || '', ...(id ? { aufgabeId: id } : {}), ...(frist ? { frist } : {}),
+    kurs: kurs || '', kid: kid || '', schluessel: schluessel || '', erstellt: new Date().toISOString(), aufgezeichnet: true, teile: [], start: { p, s } });
+}
 // Prüfbericht: Objekt ohne das Feld „signatur“, mit sortierten Schlüsseln
 function canon(o) { if (Array.isArray(o)) return '[' + o.map(canon).join(',') + ']'; if (o && typeof o === 'object') return '{' + Object.keys(o).filter((k) => k !== 'signatur' && o[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + canon(o[k])).join(',') + '}'; return JSON.stringify(o); }
 async function signReport(key, obj) { const o = { ...obj, schluessel: key.pub, kid: key.kid }; o.signatur = await sign(key.signKey, 'webbj-bericht-v1\n' + canon(o)); return o; }
@@ -562,11 +571,11 @@ function createRecorder({ storage, now = () => Date.now(), classes, onWarn = () 
       const seg = teile.length ? { ...data.seg, vor: await partHash(teile[teile.length - 1]) } : data.seg;
       teile.push(proj.rec.k ? { ...meta, enc: await encryptFor(proj.rec.k, seg) } : { ...meta, plain: seg });
     }
-    return JSON.stringify({ format: FORMAT, v: 1, projekt: proj.name, aufgabe: proj.rec.a || '', kurs: proj.rec.kurs || '', kid: proj.rec.kid || '', schluessel: proj.rec.k || '', erstellt: new Date(now()).toISOString(), aufgezeichnet: !proj.rec.off, teile });
+    return JSON.stringify({ format: FORMAT, v: 1, projekt: proj.name, aufgabe: proj.rec.a || '', ...(proj.rec.id ? { aufgabeId: proj.rec.id } : {}), ...(proj.rec.frist ? { frist: proj.rec.frist } : {}), kurs: proj.rec.kurs || '', kid: proj.rec.kid || '', schluessel: proj.rec.k || '', erstellt: new Date(now()).toISOString(), aufgezeichnet: !proj.rec.off, teile });
   }
   // Beim Import einer ZIP mit Verlauf: frühere Teile übernehmen und einen neuen Teil beginnen
   function importFile(p, f) {
-    p.rec = { a: f.aufgabe || '', ...(f.schluessel ? { k: f.schluessel, kid: f.kid } : {}), ...(f.kurs ? { kurs: f.kurs } : {}) };
+    p.rec = { a: f.aufgabe || '', ...(f.schluessel ? { k: f.schluessel, kid: f.kid } : {}), ...(f.kurs ? { kurs: f.kurs } : {}), ...(f.aufgabeId ? { id: f.aufgabeId } : {}), ...(f.frist ? { frist: f.frist } : {}) };
     if (f.aufgezeichnet === false) p.rec.off = true;
     const prev = f.teile.map((t) => t.plain ? { n: t.plain.ev.length, start: t.plain.start, why: t.plain.why, plain: t.plain } : t);
     try { storage.setItem(key(p.id), JSON.stringify({ v: 1, prev, fps: [], seg: null })); } catch (e) { }
@@ -579,7 +588,7 @@ function createRecorder({ storage, now = () => Date.now(), classes, onWarn = () 
 }
 
 root.WBVerlauf = { FILE, FORMAT, KEYFORMAT, ALG, WHY, b64, unb64, kidOf, importPublic, generateKeyPair, protectPrivateKey, unlockKeyFile, encryptFor, decryptWith,
-  sign, verify, signTemplate, verifyTemplate, signReport, verifyReport, canon,
+  sign, verify, signTemplate, verifyTemplate, startFile, signReport, verifyReport, canon,
   partHash, diff, replay, applyStep, asFiles, compareFiles, analyse, origins, perClass, timeline, marks, lineage, containsEarlier, describe, parseFile, openFile, createRecorder, fp };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.WBVerlauf;
 })(typeof window !== 'undefined' ? window : globalThis);

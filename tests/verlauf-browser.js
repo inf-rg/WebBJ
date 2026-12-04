@@ -206,6 +206,48 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   await tp.setInputFiles('#cmpFile', zipPath); await wait(600);
   check('Vergleich mit früherer Fassung: nicht enthalten', (await tp.textContent('#cmpOut')).includes('nicht unverändert: Der Verlauf beginnt anders'), true);
 
+  // ---- Aufgaben-ID, Abgabefrist und Start-ZIP (44.4)
+  await tp.fill('#taskName', 'Konto erweitern'); await tp.fill('#taskLink', base + 'index.html#p=' + data);
+  await tp.fill('#taskId', 'bank-3'); await tp.fill('#taskFrist', '2026-01-01T10:00');
+  await tp.click('#btnTask');
+  const fl = new URL(await tp.inputValue('#taskUrl'));
+  check('Link mit Aufgaben-ID und Frist', [fl.searchParams.get('id'), /^2026-01-01T\d\d:00:00\.000Z$/.test(fl.searchParams.get('frist') || '')], ['bank-3', true]);
+  // Frist im Link verändert: Signatur passt nicht mehr
+  const fake = new URL(fl.href); fake.searchParams.set('frist', '2027-01-01T10:00:00.000Z');
+  const fxctx = await browser.newContext({ viewport: { width: 1360, height: 860 } });
+  const fxpg = await fxctx.newPage(); fxpg.on('pageerror', (e) => errs.push('frist: ' + e.message));
+  await fxpg.goto(fake.href); await wait(800);
+  check('veränderte Frist: Signatur passt nicht', [(await fxpg.$$eval('.toast', (a) => a.map((x) => x.textContent).join(' | '))).includes('Signatur der Lehrkraft passt nicht'), !!(await fxpg.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.project.v1')).rec.vs))], [true, false]);
+  await fxctx.close();
+  check('Start-ZIP erst mit Vorlage', await tp.isEnabled('#btnStartZip'), true);
+  const [sdl2] = await Promise.all([tp.waitForEvent('download'), tp.click('#btnStartZip')]);
+  const startPath = path.join(tmp, sdl2.suggestedFilename()); await sdl2.saveAs(startPath);
+  const sz = await JSZip.loadAsync(fs.readFileSync(startPath));
+  const sv = JSON.parse(await sz.file('Konto erweitern/werkbank-verlauf.json').async('string'));
+  check('Start-ZIP: Vorlage, Verlauf ohne Teile, signiert', [sdl2.suggestedFilename(), await sz.file('Konto erweitern/Konto.java').async('string'), sv.teile.length, sv.aufgabeId, !!sv.start.s, sv.schluessel === pub], ['Konto erweitern-bank-3-start.zip', VORLAGE, 0, 'bank-3', true, true]);
+  const zctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1360, height: 860 } });
+  const zp = await zctx.newPage(); zp.on('pageerror', (e) => errs.push('startzip: ' + e.message));
+  await zp.goto(base + 'index.html'); await wait(400);
+  await zp.setInputFiles('#fileInput', startPath); await wait(900);
+  const zr = await zp.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.project.v1')));
+  check('Start-ZIP in der Schüler-App: Aufgabe mit signierter Vorlage', [await zp.isVisible('#recBadge'), zr.name, zr.rec.id, zr.rec.frist === sv.frist, !!zr.rec.vs, zr.rec.kid], [true, 'Konto erweitern', 'bank-3', true, true, keyFile.kid]);
+  check('Kurs-Schlüssel aus der Start-ZIP übernommen', await zp.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.kursschluessel.v1')).kid), keyFile.kid);
+  await zp.dblclick(`.cbox[data-id="${zr.classes[0].id}"]`); await wait(300);
+  await zp.evaluate(() => { const t = document.getElementById('edText'); const p = t.value.indexOf('\n\n') + 1; t.focus(); t.setSelectionRange(p, p); });
+  await zp.keyboard.type('    private int zinsen;\n', { delay: 10 }); await wait(1200);
+  const lateZip = await zipOf(zp);
+  check('Abgabe nach der Frist: Hinweis beim Speichern', (await zp.$$eval('.toast', (a) => a.map((x) => x.textContent).join(' | '))).includes('Abgabefrist'), true);
+  const lv = JSON.parse(await (await JSZip.loadAsync(fs.readFileSync(lateZip))).file(/werkbank-verlauf\.json$/)[0].async('string'));
+  check('Abgabe-ZIP: Aufgaben-ID und Frist', [lv.aufgabeId, lv.frist === sv.frist, lv.teile.length], ['bank-3', true, 1]);
+  await tp.setInputFiles('#zipFiles', lateZip); await wait(700);
+  const lr = (await row()).find((r) => r[0].includes(path.basename(lateZip)));
+  check('Übersicht: Aufgaben-ID und „nach Frist“', [lr[0].includes('Aufgabe bank-3'), lr[0].includes('nach Frist'), lr[2]], [true, true, 'passt']);
+  await tp.click(`#tbl tbody tr:has-text("${path.basename(lateZip)}")`); await wait(300);
+  const ld = await tp.textContent('#detail');
+  check('Detail: Frist überschritten, Vorlage mit ID und Frist signiert', [ld.includes('Nach der Abgabefrist'), ld.includes('Die Vorlage ist von dir signiert'), ld.includes('ID bank-3')], [true, true, true]);
+  await zctx.close();
+  await tp.fill('#taskId', ''); await tp.fill('#taskFrist', '');
+
   // ---- Kurs-Code: einmal scannen, danach zeichnen alle Projekte verschlüsselt auf
   await tp.fill('#taskName', 'EF Projektphase'); await tp.fill('#taskLink', ''); await tp.click('#btnTask');
   const kurs = new URL(await tp.inputValue('#taskUrl'));
@@ -261,11 +303,11 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   await tp.click(`#tbl tbody tr:has-text("${path.basename(gzip)}")`); await wait(300);
   check('Lehrerversion: Code aus einem Projekt-Link', (await tp.textContent('#detail')).includes('Code aus einem Projekt-Link'), true);
   // ohne Kurs-Code bleiben .java-Importe erlaubt
-  const fctx = await browser.newContext({ viewport: { width: 1360, height: 860 } });
-  const fpg = await fctx.newPage(); fpg.on('pageerror', (e) => errs.push('frei: ' + e.message));
-  await fpg.goto(base + 'index.html'); await wait(400);
-  await fpg.setInputFiles('#fileInput', javaPath); await wait(600);
-  check('ohne Kurs-Code: .java-Import erlaubt', await fpg.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.project.v1')).classes.some((c) => c.name === 'Fremd')), true);
+  const frctx = await browser.newContext({ viewport: { width: 1360, height: 860 } });
+  const frpg = await frctx.newPage(); frpg.on('pageerror', (e) => errs.push('frei: ' + e.message));
+  await frpg.goto(base + 'index.html'); await wait(400);
+  await frpg.setInputFiles('#fileInput', javaPath); await wait(600);
+  check('ohne Kurs-Code: .java-Import erlaubt', await frpg.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.project.v1')).classes.some((c) => c.name === 'Fremd')), true);
 
   // ---- Selbst eingeschaltet (ohne Schlüssel) und auf dem iPad
   const ictx = await browser.newContext({ ...devices['iPad (gen 7)'] });
