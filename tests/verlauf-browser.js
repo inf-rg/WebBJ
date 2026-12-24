@@ -5,6 +5,10 @@
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 let pw; try { pw = require('playwright'); } catch (e) { console.log('Playwright ist nicht installiert – Test übersprungen.'); process.exit(0); }
 const JSZip = require('../lib/jszip.min.js');
+const WBSchutz = require('../schutz.js');
+// Schulserver mit Testschlüssel (41.6): in jedem Browser-Kontext und für das Entschlüsseln hier im Test
+const SCHULKEY = WBSchutz.keyFile([WBSchutz.generateKey()]);
+const SCHUTZ = WBSchutz.create({ fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify(SCHULKEY) }) });
 const { chromium, devices } = pw;
 const dir = path.join(__dirname, '..');
 const LEHRER = process.env.LEHRER_HTML;
@@ -27,6 +31,8 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch();
+  const newCtx = browser.newContext.bind(browser);
+  browser.newContext = async (o) => { const c = await newCtx(o); await c.route(WBSchutz.URL_STANDARD, (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(SCHULKEY) })); return c; };
   const errs = [];
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -91,8 +97,15 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   check('Schüleransicht: verschlüsselt, Einfügen von außen sichtbar', [view.includes('Verschlüsselt für die Lehrkraft'), view.includes(keyFile.kid), view.includes('(von außen)'), view.includes('(aus dem eigenen Projekt)'), view.includes('Übersetzen fehlgeschlagen'), view.includes('Übersetzt ohne Fehler')], [true, true, true, true, true, true]);
   await page.click('.modal footer button:has-text("Schließen")'); await wait(150);
   // ZIP herunterladen
-  const zipOf = async (pg) => { await pg.click('#btnProject'); await wait(100); const [d] = await Promise.all([pg.waitForEvent('download'), pg.click('#menu button:has-text("Als ZIP herunterladen")')]); const p = path.join(tmp, Date.now() + '-' + d.suggestedFilename()); await d.saveAs(p); return p; };
+  const zipOf = async (pg) => { await pg.click('#btnProject'); await wait(100); const [d] = await Promise.all([pg.waitForEvent('download'), pg.click('#menu button:has-text("Als ZIP herunterladen")')]); const p = path.join(tmp, Date.now() + '-' + d.suggestedFilename()); await d.saveAs(p);
+    // mit Kurs-Code geschützt (.wbj): hier entschlüsselt als ZIP weiterverwenden, die .wbj bleibt daneben liegen
+    if (!/\.wbj$/.test(p)) return p;
+    const u = await SCHUTZ.unprotect(fs.readFileSync(p)); const zp = p.replace(/\.wbj$/, '.zip'); fs.writeFileSync(zp, u.bytes); lastWbj = p; return zp; };
+  let lastWbj = null;
   const zipPath = await zipOf(page);
+  const wbjPath = lastWbj;
+  check('Mit Kurs-Code: geschützte .wbj-Datei, keine offene ZIP', [!!wbjPath, WBSchutz.isProtected(fs.readFileSync(wbjPath)), WBSchutz.splitFile(fs.readFileSync(wbjPath)).head.quelle], [true, true, 'server']);
+  check('.wbj: Quelltext nicht lesbar', fs.readFileSync(wbjPath).includes('stand = stand + betrag'), false);
   const zip = await JSZip.loadAsync(fs.readFileSync(zipPath));
   const names = Object.keys(zip.files);
   check('ZIP enthält Verlauf und Quelltext', [names.includes('Konto erweitern/werkbank-verlauf.json'), names.includes('Konto erweitern/Konto.java')], [true, true]);
@@ -101,14 +114,14 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   check('Verlauf in der ZIP verschlüsselt', [vf.teile.length, !!vf.teile[0].enc, vtext.includes('einzahlen'), vtext.includes('Strnig')], [1, true, false, false]);
 
   // ---- Lehrerversion prüft die Abgabe
-  await tp.setInputFiles('#zipFiles', zipPath); await wait(600);
+  await tp.setInputFiles('#zipFiles', wbjPath); await wait(600);
   const row = async () => tp.$$eval('#tbl tbody tr', (rs) => rs.map((r) => [...r.cells].map((c) => c.innerText.trim().replace(/\s+/g, ' '))));
   let rows = await row();
   check('Übersicht: Verlauf vorhanden, Endstand passt', [rows.length, rows[0][1], rows[0][2]], [1, 'vorhanden', 'passt']);
   check('Übersicht: Übersetzt 1/1, Einfügen von außen', [rows[0][6], rows[0][5].startsWith(KI.length + ' Zeichen')], ['1 / 1', true]);
   await tp.click('#tbl tbody tr'); await wait(300);
   const det = await tp.textContent('#detail');
-  check('Detail: entschlüsselt, nachgespielt, Tippfehler gezählt', [det.includes('mit deinem Schlüssel entschlüsselt'), det.includes('ergibt genau die .java-Dateien'), det.includes('Größte Einfügungen von außen'), det.includes('stand = stand + betrag;')], [true, true, true, true]);
+  check('Detail: entschlüsselt, nachgespielt, Tippfehler gezählt', [det.includes('mit deinem Schlüssel entschlüsselt'), det.includes('ergibt genau die .java-Dateien'), det.includes('Größte Einfügungen von außen'), det.includes('stand = stand + betrag;'), det.includes('Geschützte Datei mit dem Schulschlüssel geöffnet')], [true, true, true, true, true]);
   // Zeitleiste: Anfang = Vorlage
   await tp.$eval('#tl', (e) => { e.value = '0'; e.dispatchEvent(new Event('input')); });
   check('Zeitleiste: Ausgangszustand ist die Vorlage', await tp.textContent('#tlCode'), VORLAGE);
@@ -176,7 +189,7 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   const octx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1360, height: 860 } });
   const op = await octx.newPage(); op.on('pageerror', (e) => errs.push('gerät2: ' + e.message));
   await op.goto(base + 'index.html'); await wait(400);
-  await op.setInputFiles('#fileInput', zipPath); await wait(800);
+  await op.setInputFiles('#fileInput', wbjPath); await wait(800);
   check('Import einer Abgabe: Aufzeichnung läuft weiter', await op.isVisible('#recBadge'), true);
   const p2 = await op.evaluate(() => JSON.parse(localStorage.getItem('javawerkbank.project.v1')));
   await op.dblclick(`.cbox[data-id="${p2.classes[0].id}"]`); await wait(300);
@@ -324,6 +337,14 @@ const KI = 'public void einzahlen(int betrag) {\n        stand = stand + betrag;
   await ip.tap('.modal footer button:has-text("Beenden")'); await wait(200);
   check('iPad: beendet, Anzeige weg', await ip.isVisible('#recBadge'), false);
 
+  // Sammel-ZIP mit geschützten .wbj-Dateien (z. B. aus Moodle) in der Lehrerversion
+  const wz = new JSZip(); wz.file('Abgabe Anna_1_assignsubmission_file_/' + path.basename(wbjPath), fs.readFileSync(wbjPath));
+  const wzPath = path.join(tmp, 'alle-wbj.zip'); fs.writeFileSync(wzPath, await wz.generateAsync({ type: 'nodebuffer' }));
+  const wctx = await browser.newContext({ serviceWorkers: 'block' }); const wp = await wctx.newPage(); wp.on('pageerror', (e) => errs.push('lehrer-wbj: ' + e.message));
+  await wp.goto(base + 'lehrer.html'); await wp.setInputFiles('#zipFiles', wzPath); await wait(800);
+  const wrows = await wp.$$eval('#tbl tbody tr', (rs) => rs.map((r) => [...r.cells].map((c) => c.innerText.trim().replace(/\s+/g, ' '))));
+  check('Lehrerversion: .wbj in einer Sammel-ZIP', [wrows.length, wrows[0] && wrows[0][1]], [1, 'Schlüssel fehlt']);
+  await wctx.close();
   check('keine Fehler in den Seiten', errs, []);
   await browser.close(); server.close();
   console.log(`\n${count - fails} von ${count} Prüfungen bestanden.`);

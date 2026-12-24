@@ -53,6 +53,9 @@ const safeStore = { getItem: (k) => { try { return localStorage.getItem(k); } ca
 const REC = WBVerlauf.createRecorder({ storage: safeStore,
   classes: () => S.project.classes.map(c => ({ id: c.id, name: c.name, pkg: c.pkg || '', code: c.id === S.editing && edText ? edText.value : c.code })),
   onWarn: (m) => toast(m, true) });
+// ---- Schutz der Projektdatei mit dem Schlüssel des Schulservers (41.6, schutz.js): nur solange ein Kurs-Code gilt
+const SCHUTZ = window.WBSchutz ? WBSchutz.create({ storage: safeStore }) : null;
+function schutzAktiv() { return !!(SCHUTZ && (courseKey() || (REC.active() && S.project.rec && S.project.rec.k))); }
 function projectData() { return { id: S.project.id, name: S.project.name, savedAt: Date.now(), classes: S.project.classes.map(c => ({ id: c.id, name: c.name, pkg: c.pkg || '', code: c.code, x: c.x, y: c.y, ...(c.bp && c.bp.length ? { bp: [...c.bp] } : {}) })), pkgs: { ...(S.project.pkgs || {}) }, files: (S.project.files || []).map(f => ({ ...f })), notes: (S.project.notes || []).map(n => ({ ...n })), readme: S.project.readme || '', readmePos: S.project.readmePos ? { ...S.project.readmePos } : null, ...(S.project.src ? { src: S.project.src } : {}), ...(S.project.rec ? { rec: { ...S.project.rec } } : {}) }; }
 function readLib() { try { const l = JSON.parse(localStorage.getItem(LIB) || 'null'); if (l && l.projects) return l; } catch (e) { } return { projects: {} }; }
 function writeLib(l) { try { localStorage.setItem(LIB, JSON.stringify(l)); return true; } catch (e) { return false; } }
@@ -2351,7 +2354,7 @@ function recDialog() {
   const nameOf = (id) => names.get(id) || 'Klasse';
   const ck = courseKey();
   const key = (r.k ? `<p><b>Verschlüsselt für die Lehrkraft</b> (Schlüssel ${esc(r.kid || '')}). In der ZIP kann nur sie den Verlauf öffnen. Hier siehst du ihn trotzdem vollständig.</p>` : '<p><b>Unverschlüsselt:</b> Dieses Projekt hat keinen Schlüssel der Lehrkraft. Der Verlauf liegt lesbar in der ZIP.</p>') +
-    (ck ? `<p><b>Kurs-Code${ck.kurs ? ` „${esc(ck.kurs)}“` : ''}:</b> gilt seit ${esc(fmtTime(ck.seit))} für alle Projekte in diesem Browser. Solange er gilt, lassen sich nur ZIP-Dateien mit Verlauf laden, keine einzelnen .java-Dateien.</p>` : '');
+    (ck ? `<p><b>Kurs-Code${ck.kurs ? ` „${esc(ck.kurs)}“` : ''}:</b> gilt seit ${esc(fmtTime(ck.seit))} für alle Projekte in diesem Browser. Solange er gilt, lassen sich nur ZIP-Dateien mit Verlauf laden, keine einzelnen .java-Dateien, und „Als ZIP herunterladen“ speichert eine geschützte .wbj-Datei (verschlüsselt mit dem Schlüssel des Schulservers).</p>` : '');
   wrap.innerHTML = (r.a ? `<p><b>Aufgabe:</b> ${esc(r.a)}${r.id ? ` (${esc(r.id)})` : ''}</p>` : '') + (r.frist ? `<p><b>Abgabe bis:</b> ${esc(fmtFrist(r.frist))}${fristVorbei(r) ? ' – <b>die Frist ist abgelaufen</b>' : ''}</p>` : '') + (r.kurs && !ck ? `<p><b>Kurs:</b> ${esc(r.kurs)}</p>` : '') + key + what +
     `<table class="rectab"><tr><td>Beginn</td><td>${esc(fmtTime(seg.start))} (${esc(WBVerlauf.WHY[seg.why] || seg.why)})</td></tr>
     <tr><td>Sitzungen</td><td>${st.sitzungen}</td></tr><tr><td>Aktive Zeit</td><td>${esc(fmtDur(st.aktivMs))}</td></tr>
@@ -2615,8 +2618,19 @@ function packageBluej(pkg = '') {
   subs.forEach((p, i) => { const pos = pkgPos(p); t(cls.length + i + 1, simplePkg(p), 'PackageTarget', pos.x, pos.y); });
   return lines.join('\n') + '\n';
 }
+// Geschützte Datei (.wbj) statt offener ZIP, solange der Kurs-Code gilt; gespeichert wird immer
+async function protectZip(z) {
+  if (!schutzAktiv()) return z;
+  try {
+    const r = await SCHUTZ.protect(await z.blob.arrayBuffer());
+    if (r.geaendert) toast('Hinweis: Der Schlüssel auf dem Schulserver hat sich geändert. Ab jetzt wird mit dem neuen Schlüssel gespeichert.', true);
+    if (r.quelle === 'gemerkt') toast('Der Schulserver ist nicht erreichbar. Die Datei wird mit dem zuletzt gemerkten Schulschlüssel geschützt.');
+    if (r.quelle === 'ersatz') toast('Der Schulserver ist nicht erreichbar, und dieser Browser kennt noch keinen Schulschlüssel. Die Datei wird trotzdem gespeichert, mit dem eingebauten Ersatzschlüssel; deine Lehrkraft sieht das.', true);
+    return { blob: new Blob([r.bytes], { type: 'application/octet-stream' }), name: z.name.replace(/\.zip$/i, '') + WBSchutz.EXT, geschuetzt: true };
+  } catch (e) { toast('Die Datei konnte nicht geschützt werden (' + e.message + '). Sie wird als offene ZIP gespeichert.', true); return z; }
+}
 async function exportZip() {
-  const z = await makeZip(); if (!z) return;
+  const z = await protectZip(await makeZip() || {}); if (!z || !z.blob) return;
   const a = document.createElement('a'); a.href = URL.createObjectURL(z.blob); a.download = z.name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -2626,8 +2640,8 @@ async function exportZip() {
 // Teilen über das Teilen-Menü des Geräts (AirDrop, Teams, Moodle, IServ …)
 function canShareFiles() { try { return !!(navigator.canShare && navigator.share && navigator.canShare({ files: [new File(['x'], 'x.zip', { type: 'application/zip' })] })); } catch (e) { return false; } }
 async function shareZip() {
-  const z = await makeZip(); if (!z) return;
-  const file = new File([z.blob], z.name, { type: 'application/zip' });
+  const z = await protectZip(await makeZip() || {}); if (!z || !z.blob) return;
+  const file = new File([z.blob], z.name, { type: z.geschuetzt ? 'application/octet-stream' : 'application/zip' });
   try { await navigator.share({ files: [file], title: S.project.name, text: `Java-Projekt „${S.project.name}“ (Java-Werkbank, auch in BlueJ zu öffnen)` }); backup.edits = 0; backup.at = Date.now(); }
   catch (e) { if (e && e.name !== 'AbortError') { toast('Teilen ging nicht – die ZIP-Datei wird stattdessen heruntergeladen.', true); exportZip(); } }
 }
@@ -2651,6 +2665,14 @@ async function makeZip() {
 async function importZip(file) {
   const Z = zipLib(); if (!Z) return;
   let zip;
+  if (window.WBSchutz && WBSchutz.isProtected(new Uint8Array(await file.slice(0, WBSchutz.MAGIC.length).arrayBuffer()))) {
+    if (!SCHUTZ) { toast(`„${file.name}“ ist geschützt, kann hier aber nicht geöffnet werden.`, true); return; }
+    try {
+      const r = await SCHUTZ.unprotect(await file.arrayBuffer());
+      for (const w of r.warnungen) toast(w, true);
+      file = new File([r.bytes], file.name.replace(/\.wbj$/i, '.zip'), { type: 'application/zip' });
+    } catch (e) { toast(`„${file.name}“ lässt sich nicht öffnen: ${e.message}`, true); return; }
+  }
   try { zip = await Z.loadAsync(file); } catch (e) { toast(`„${file.name}“ ist keine gültige ZIP-Datei.`, true); return; }
   const entries = Object.values(zip.files).filter(f => !f.dir && !/(^|\/)__MACOSX\//.test(f.name) && !/(^|\/)\./.test(f.name.split('/').pop()));
   // Start-ZIP der Lehrkraft (44.4): Verlauf ohne Teile mit signierter Vorlage → wie ein Aufgaben-Link
@@ -2743,10 +2765,10 @@ async function openStartZip(vf, fileName) {
 }
 $('fileInput').addEventListener('change', async (ev) => {
   const all = [...ev.target.files]; ev.target.value = '';
-  for (const z of all.filter(f => /\.zip$/i.test(f.name))) await importZip(z);
+  for (const z of all.filter(f => /\.(zip|wbj)$/i.test(f.name))) await importZip(z);
   const media = all.filter(f => assetKind(f.name));
   if (media.length) await addAssetFiles(media);
-  const files = all.filter(f => !/\.zip$/i.test(f.name) && !assetKind(f.name));
+  const files = all.filter(f => !/\.(zip|wbj)$/i.test(f.name) && !assetKind(f.name));
   if (files.length && courseKey()) { toast(`${files.length === 1 ? `„${files[0].name}“ wurde` : `${files.length} Dateien wurden`} nicht importiert: Solange der Kurs-Code gilt, lassen sich keine einzelnen .java-Dateien laden. Code von außen kannst du im Editor einfügen – das wird im Verlauf vermerkt.`, true); return; }
   if (files.length) REC.note({ k: 'imp', o: 'datei', n: files.map(f => f.name) });
   let added = 0;
@@ -2781,7 +2803,7 @@ function helpDialog() {
   <p><b>Unit-Tests (JUnit):</b> Rechtsklick auf eine Klasse → <b>Testklasse erzeugen</b> legt <code>KlasseTest</code> an (grün, «unit test»). Testmethoden tragen <code>@Test</code> und prüfen mit <code>assertEquals(erwartet, tatsächlich)</code>, <code>assertTrue</code>, <code>assertNull</code>, <code>assertThrows(Ausnahme.class, () -&gt; …)</code> und mehr; <code>@BeforeEach</code> (<code>setUp</code>) läuft vor jedem Test. <b>▶ Tests</b> oben bzw. „Alle Tests ausführen“ zeigt grün/rot, welche Tests bestehen, mit Meldung und Zeile. Wie in BlueJ: <b>Testmethode aufzeichnen …</b> macht aus deinen Aufrufen auf der Objektleiste Testcode (mit Zusicherung für Rückgabewerte), <b>Objektleiste → Testfixture</b> übernimmt die Objekte in <code>setUp()</code>, <b>Testfixture → Objektleiste</b> holt sie zurück.</p>
   <p><b>Fenster mit Swing:</b> Mit <code>import javax.swing.*;</code> baust du Oberflächen aus <code>JFrame</code>, <code>JButton</code>, <code>JLabel</code>, <code>JTextField</code> und mehr; Knöpfe melden sich über <code>ActionListener</code>. Eigene Zeichnungen entstehen in <code>paintComponent(Graphics g)</code>, <code>repaint()</code> zeichnet neu. Menüs, Auswahllisten, Schieberegler und Maus-/Tastatur-Listener funktionieren wie in Java. Siehe das Beispiel „Fenster mit Swing“.</p>
   <p><b>iPad und Tablet:</b> Mit dem Finger erkennt die Werkbank den Touch-Modus von selbst (umschalten mit ✋/🖱 oben oder unter ⚙ „Bedienung“, für Links auch <code>?bedienung=touch</code>). Tippen öffnet das Menü, langes Tippen ersetzt den Rechtsklick (auch auf Objekten: Inspektor), Doppeltipp öffnet den Quelltext, zwei Finger zoomen das Diagramm. Über der Bildschirmtastatur liegt eine Leiste mit <code>{ } ( ) ; = "</code> und mehr; typografische Anführungszeichen „…“ werden automatisch zu <code>"</code>. Im Grafikfenster öffnet ✥ ein Steuerkreuz für die Pfeiltasten, ⌨ die Tastatur. Safari löscht Website-Daten nach einiger Zeit: sichere Projekte mit „Projekt ▾ → Teilen …“ oder als ZIP, oder lege die Werkbank mit „Zum Home-Bildschirm“ als App an.</p>
-  <p><b>Speichern:</b> Alle Projekte werden automatisch in diesem Browser gespeichert („Projekt ▾ → Meine Projekte“). Zum Sichern, Weitergeben oder für BlueJ: „Projekt ▾ → Als ZIP herunterladen“. ZIP-Dateien (auch BlueJ-Projektordner) öffnest du mit „ZIP- oder .java-Dateien importieren“.</p>`;
+  <p><b>Speichern:</b> Alle Projekte werden automatisch in diesem Browser gespeichert („Projekt ▾ → Meine Projekte“). Zum Sichern, Weitergeben oder für BlueJ: „Projekt ▾ → Als ZIP herunterladen“. ZIP-Dateien (auch BlueJ-Projektordner) öffnest du mit „ZIP- oder .java-Dateien importieren“. Solange ein Kurs-Code gilt, entsteht statt der ZIP eine geschützte <code>.wbj</code>-Datei, die nur die Werkbank und deine Lehrkraft öffnen können.</p>`;
   openModal({ title: 'So funktioniert die Java-Werkbank', body: d, wide: true, actions: [{ label: 'Alles klar', primary: true }] });
 }
 
